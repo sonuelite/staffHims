@@ -436,3 +436,24 @@ export const markConsultationComplete = async (
 
   return response.data;
 };
+
+// Get IPD Admitted Patient List API
+export const getAdmittedPatientList = async (
+  accessToken: string,
+) => {
+  const response = await axios.get(
+    `${BASE_URL}/api/v1/ipd-admission/admitted-list`,
+    {
+      params: {
+        entity_id: 1,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+      },
+    },
+  );
+
+  return response.data;
+};

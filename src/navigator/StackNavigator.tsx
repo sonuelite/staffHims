@@ -8,8 +8,17 @@ import type { RootState } from '../store/store';
 import LoginScreen from '../screens/auth/signIn/LoginScreen';
 import DoctorTabNavigator from './DoctorTabNavigator';
 import ConsultScreen from '../screens/doctor/consult/ConsultScreen';
+import PhysicianAssessmentScreen from '../screens/doctor/ward/physicianAssesment/PhysicianAssesmentScreen';
+import { Patient } from '../screens/doctor/ward/WardScreen';
 
-const Stack = createNativeStackNavigator();
+export type RootStackParamList = {
+  LoginScreen: undefined;
+  DoctorDashboard: undefined;
+  PhysicianAssessment: {
+  patient: Patient;
+};
+};
+const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const StackNavigator = () => {
   const isLoggedIn = useSelector((state: RootState) => state.auth.isLoggedIn);
@@ -24,6 +33,10 @@ const StackNavigator = () => {
               component={DoctorTabNavigator}
             />
             {/* <Stack.Screen name="ConsultScreen" component={ConsultScreen} /> */}
+                        <Stack.Screen
+              name="PhysicianAssessment"
+              component={PhysicianAssessmentScreen}
+            />
           </>
         ) : (
           <Stack.Screen name="LoginScreen" component={LoginScreen} />

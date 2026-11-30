@@ -1,20 +1,22 @@
-
 import React from 'react';
-import {createBottomTabNavigator} from '@react-navigation/bottom-tabs';
+import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   Users,
   Stethoscope,
   ClipboardList,
   UserRound,
+  BedDouble,
 } from 'lucide-react-native';
 import QueueScreen from '../screens/doctor/queue/QueueScreen';
 import ConsultScreen from '../screens/doctor/consult/ConsultScreen';
 import RxLedgerScreen from '../screens/doctor/rxLedger/RxLedgerScreen';
 import SelfServiceScreen from '../screens/doctor/selfService/SelfServiceScreen';
+import WardsScreen from '../screens/doctor/ward/WardScreen';
 
 export type DoctorTabParamList = {
   Queue: undefined;
   Consult: undefined;
+  Wards: undefined;
   RxLedger: undefined;
   SelfService: undefined;
 };
@@ -34,21 +36,20 @@ export default function DoctorTabNavigator() {
           fontWeight: '600',
         },
         tabBarStyle: {
-        //   height: 65,
-        //   paddingTop: 7,
-        //   paddingBottom: 8,
-        //   backgroundColor: '#FFFFFF',
-        //   borderTopColor: '#E5E7EB',
+          //   height: 65,
+          //   paddingTop: 7,
+          //   paddingBottom: 8,
+          //   backgroundColor: '#FFFFFF',
+          //   borderTopColor: '#E5E7EB',
         },
-      }}>
+      }}
+    >
       <Tab.Screen
         name="Queue"
         component={QueueScreen}
         options={{
           tabBarLabel: 'Queue',
-          tabBarIcon: ({color, size}) => (
-            <Users color={color} size={size} />
-          ),
+          tabBarIcon: ({ color, size }) => <Users color={color} size={size} />,
         }}
       />
 
@@ -57,18 +58,29 @@ export default function DoctorTabNavigator() {
         component={ConsultScreen}
         options={{
           tabBarLabel: 'Consult',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <Stethoscope color={color} size={size} />
           ),
         }}
       />
 
       <Tab.Screen
+        name="Wards"
+        component={WardsScreen}
+        options={{
+          tabBarLabel: 'Wards',
+          tabBarIcon: ({ color, size }) => (
+            <BedDouble color={color} size={size} />
+          ),
+        }}
+      />
+      
+      <Tab.Screen
         name="RxLedger"
         component={RxLedgerScreen}
         options={{
           tabBarLabel: 'Rx Ledger',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <ClipboardList color={color} size={size} />
           ),
         }}
@@ -79,7 +91,7 @@ export default function DoctorTabNavigator() {
         component={SelfServiceScreen}
         options={{
           tabBarLabel: 'Self Service',
-          tabBarIcon: ({color, size}) => (
+          tabBarIcon: ({ color, size }) => (
             <UserRound color={color} size={size} />
           ),
         }}
