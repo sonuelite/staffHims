@@ -731,7 +731,7 @@ export interface CpoeMedicationOrderPayload {
   route: string;
   duration: string;
   quantity: number | null;
-  priority: 'ROUTINE' | 'STAT';
+  priority: 'ROUTINE' | 'URGENT' | 'STAT';
   is_stat: boolean;
   is_verbal: boolean;
   food_relation: string;
