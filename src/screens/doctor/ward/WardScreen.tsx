@@ -316,6 +316,10 @@ const renderPatient: ListRenderItem<Patient> = ({item}) => {
 
       {/* Patient Actions */}
       <View style={styles.patientFooter}>
+        <TouchableOpacity style={styles.actionButton} onPress={() => navigation.navigate('Cpoe', {patient: item})}>
+          <FileText size={14} color="#0D477B" />
+          <Text style={styles.roundsText}>CPOE</Text>
+        </TouchableOpacity>
         <TouchableOpacity
           style={styles.actionButton}
           onPress={() => {
@@ -797,3 +801,4 @@ assessmentText: {
   fontWeight: '600',
 },
 });
+

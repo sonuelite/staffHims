@@ -698,3 +698,65 @@ export const getICD10List = async (
 
   return response.data;
 };
+export interface CpoeMedicationMasters {
+  medicines: {id: number; generic_name: string; brand_name: string | null; strength: string | null; dosage_form_id?: number | null; route: number | null; lasa_confused_with: string | null; lasa_warning: string | null}[];
+  routes: {route_id: number; route_name: string; route_code: string}[];
+  frequencies: {frequency_id: number; frequency_code: string; frequency_name: string}[];
+}
+
+export const getCpoeMedicationMasters = async (accessToken: string): Promise<CpoeMedicationMasters> => {
+  const response = await axios.get<{success: boolean; data: CpoeMedicationMasters}>(
+    `${BASE_URL}/api/v1/ipd-cpoe/medication/masters`,
+    {headers: {Authorization: `Bearer ${accessToken}`, Accept: 'application/json'}},
+  );
+  const data = response.data.data;
+  if (!response.data.success || !data || !Array.isArray(data.medicines) || !Array.isArray(data.routes) || !Array.isArray(data.frequencies)) {
+    throw new Error('Invalid medication masters response');
+  }
+  return data;
+};
+
+export interface CpoeMedicationOrderPayload {
+  ipd_admission_id: number;
+  patient_id: number;
+  entity_id: number;
+  medicine_id: number;
+  medicine_name: string;
+  dose: string;
+  strength: string | null;
+  dosage_form_id: number | null;
+  frequency_id: number;
+  route_id: number;
+  frequency: string;
+  route: string;
+  duration: string;
+  quantity: number | null;
+  priority: 'ROUTINE' | 'STAT';
+  is_stat: boolean;
+  is_verbal: boolean;
+  food_relation: string;
+  start_date_time: string;
+  administration_notes: string | null;
+  diagnostic_test: string | null;
+  dietary_note: string | null;
+  is_high_alert: boolean;
+  instructions: string;
+  created_by: number;
+}
+
+// Create CPOE Medication Order
+export const createCpoeMedicationOrder = async (accessToken: string, payload: CpoeMedicationOrderPayload) => {
+  const response = await axios.post(
+    `${BASE_URL}/api/v1/ipd-cpoe/medication`,
+    payload,
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(payload.entity_id),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+  return response.data;
+};

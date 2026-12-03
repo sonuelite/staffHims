@@ -10,10 +10,12 @@ import DoctorTabNavigator from './DoctorTabNavigator';
 import ConsultScreen from '../screens/doctor/consult/ConsultScreen';
 import PhysicianAssessmentScreen from '../screens/doctor/ward/physicianAssesment/PhysicianAssesmentScreen';
 import { Patient } from '../screens/doctor/ward/WardScreen';
+import Cpoe from '../screens/doctor/ward/cpoe/Cpoe';
 
 export type RootStackParamList = {
   LoginScreen: undefined;
   DoctorDashboard: undefined;
+  Cpoe: {patient: Patient};
   PhysicianAssessment: {
   patient: Patient;
 };
@@ -32,6 +34,7 @@ const StackNavigator = () => {
               name="DoctorDashboard"
               component={DoctorTabNavigator}
             />
+            <Stack.Screen name="Cpoe" component={Cpoe} />
             {/* <Stack.Screen name="ConsultScreen" component={ConsultScreen} /> */}
                         <Stack.Screen
               name="PhysicianAssessment"
@@ -47,3 +50,4 @@ const StackNavigator = () => {
 };
 
 export default StackNavigator;
+
