@@ -758,6 +758,9 @@ export const createCpoeMedicationOrder = async (accessToken: string, payload: Cp
       },
     },
   );
+  if (response.data?.success === false) {
+    throw new Error(response.data.message || 'Unable to create medication order');
+  }
   return response.data;
 };
 
@@ -798,4 +801,88 @@ export const getCpoeRadiologyTestList = async (accessToken: string, patientUid: 
   return response.data.data
     .filter(test => !test.status || test.status === 'ACTIVE')
     .map(test => ({...test, test_name: test.test_name.trim()}));
+};
+
+export interface CpoePorter {
+  employee_id: number;
+  employee_code: string;
+  title: string | null;
+  full_name: string;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string | null;
+  status: string;
+}
+
+export const getCpoePorters = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  signal?: AbortSignal,
+): Promise<CpoePorter[]> => {
+  const response = await axios.get<{code: number; data: CpoePorter[]}>(
+    `${BASE_URL}/api/auth/registrationall`,
+    {
+      params: {
+        entity_id: entityId,
+        role_master_name: 71,
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+  if (response.data.code !== 200 || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid porter list response');
+  }
+  return response.data.data;
+};
+
+export interface CreateCpoeInvestigationPayload {
+  patient_id: number;
+  ipd_admission_id: number;
+  dr_id: number;
+  priority: string;
+  order: string;
+  order_details: string;
+  clinical_notes: string;
+  clinical_indication: string;
+  porter_employee_id: number | null;
+  porter_name: string | null;
+  verbal_order: boolean;
+  order_type: 'RADIOLOGY';
+  radiology_id: number;
+}
+
+export const createCpoeInvestigationOrder = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  payload: CreateCpoeInvestigationPayload,
+) => {
+  const response = await axios.post<{success: boolean; message?: string}>(
+    `${BASE_URL}/api/v1/create_ipd_investigation_order`,
+    payload,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+  if (response.data?.success !== true) {
+    throw new Error(response.data?.message || 'Unable to create investigation order.');
+  }
+  return response.data;
 };
