@@ -28,7 +28,6 @@ export const getDoctorOpdDashboard = async (
   accessToken: string,
   status: string = 'all',
 ) => {
-  console.log('Access Token:', accessToken);
   const response = await axios.get(
     `${BASE_URL}/api/v1/doctor/opd-dashboard`,
     {
@@ -698,54 +697,104 @@ export const getICD10List = async (
 
   return response.data;
 };
+// ==================== CPOE APIs ====================
+
+// CPOE Medication Masters Interface
 export interface CpoeMedicationMasters {
-  medicines: {id: number; generic_name: string; brand_name: string | null; strength: string | null; dosage_form_id?: number | null; route: number | null; lasa_confused_with: string | null; lasa_warning: string | null}[];
-  routes: {route_id: number; route_name: string; route_code: string}[];
-  frequencies: {frequency_id: number; frequency_code: string; frequency_name: string}[];
+  medicines: {
+    id: number;
+    generic_name: string;
+    brand_name: string | null;
+    strength: string | null;
+    dosage_form_id?: number | null;
+    route: number | null;
+    lasa_confused_with: string | null;
+    lasa_warning: string | null;
+  }[];
+
+  routes: {
+    route_id: number;
+    route_name: string;
+    route_code: string;
+  }[];
+
+  frequencies: {
+    frequency_id: number;
+    frequency_code: string;
+    frequency_name: string;
+  }[];
 }
 
-export const getCpoeMedicationMasters = async (accessToken: string): Promise<CpoeMedicationMasters> => {
-  const response = await axios.get<{success: boolean; data: CpoeMedicationMasters}>(
+// Get CPOE Medication Masters API
+export const getCpoeMedicationMasters = async (
+  accessToken: string,
+): Promise<CpoeMedicationMasters> => {
+  const response = await axios.get(
     `${BASE_URL}/api/v1/ipd-cpoe/medication/masters`,
-    {headers: {Authorization: `Bearer ${accessToken}`, Accept: 'application/json'}},
+    {
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        Accept: 'application/json',
+      },
+    },
   );
+
   const data = response.data.data;
-  if (!response.data.success || !data || !Array.isArray(data.medicines) || !Array.isArray(data.routes) || !Array.isArray(data.frequencies)) {
+
+  if (
+    !response.data.success ||
+    !data ||
+    !Array.isArray(data.medicines) ||
+    !Array.isArray(data.routes) ||
+    !Array.isArray(data.frequencies)
+  ) {
     throw new Error('Invalid medication masters response');
   }
+
   return data;
 };
 
+// CPOE Medication Order Payload Interface
 export interface CpoeMedicationOrderPayload {
   ipd_admission_id: number;
   patient_id: number;
   entity_id: number;
+
   medicine_id: number;
   medicine_name: string;
   dose: string;
   strength: string | null;
   dosage_form_id: number | null;
+
   frequency_id: number;
   route_id: number;
   frequency: string;
   route: string;
+
   duration: string;
   quantity: number | null;
+
   priority: 'ROUTINE' | 'URGENT' | 'STAT';
   is_stat: boolean;
   is_verbal: boolean;
+
   food_relation: string;
   start_date_time: string;
   administration_notes: string | null;
+
   diagnostic_test: string | null;
   dietary_note: string | null;
+
   is_high_alert: boolean;
   instructions: string;
   created_by: number;
 }
 
-// Create CPOE Medication Order
-export const createCpoeMedicationOrder = async (accessToken: string, payload: CpoeMedicationOrderPayload) => {
+// Create CPOE Medication Order API
+export const createCpoeMedicationOrder = async (
+  accessToken: string,
+  payload: CpoeMedicationOrderPayload,
+) => {
   const response = await axios.post(
     `${BASE_URL}/api/v1/ipd-cpoe/medication`,
     payload,
@@ -758,12 +807,18 @@ export const createCpoeMedicationOrder = async (accessToken: string, payload: Cp
       },
     },
   );
+
   if (response.data?.success === false) {
-    throw new Error(response.data.message || 'Unable to create medication order');
+    throw new Error(
+      response.data.message ||
+        'Unable to create medication order',
+    );
   }
+
   return response.data;
 };
 
+// Radiology Test Interface
 export interface RadiologyTest {
   id: number;
   test_code: string;
@@ -777,13 +832,21 @@ export interface RadiologyTest {
   status: string;
 }
 
-// Radiology / Diagnostic Test List (CPOE)
-export const getCpoeRadiologyTestList = async (accessToken: string, patientUid: string, signal?: AbortSignal): Promise<RadiologyTest[]> => {
-  const response = await axios.get<{success: boolean; data: RadiologyTest[]}>(
+// Get CPOE Radiology Test List API
+export const getCpoeRadiologyTestList = async (
+  accessToken: string,
+  patientUid: string,
+  signal?: AbortSignal,
+): Promise<RadiologyTest[]> => {
+  const response = await axios.get<{
+    success: boolean;
+    data: RadiologyTest[];
+  }>(
     `${BASE_URL}/api/v1/radiology_test_list`,
     {
       params: {
-        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_url:
+          `/master/ipd-management/ipd-cpoe/${patientUid}`,
         page_name: patientUid,
       },
       headers: {
@@ -794,15 +857,33 @@ export const getCpoeRadiologyTestList = async (accessToken: string, patientUid: 
       signal,
     },
   );
-  if (!response.data.success || !Array.isArray(response.data.data)) {
-    throw new Error('Invalid radiology test list response');
+
+  if (
+    !response.data.success ||
+    !Array.isArray(response.data.data)
+  ) {
+    throw new Error(
+      'Invalid radiology test list response',
+    );
   }
-  // Names can have stray spaces (e.g. " Chest X-Ray"); keep only active tests.
-  return response.data.data
-    .filter(test => !test.status || test.status === 'ACTIVE')
-    .map(test => ({...test, test_name: test.test_name.trim()}));
+
+  const tests = response.data.data;
+
+  // Filter active radiology tests
+  const activeTests = tests.filter(
+    test => !test.status || test.status === 'ACTIVE',
+  );
+
+  // Remove extra spaces from test names
+  const radiologyTests = activeTests.map(test => ({
+    ...test,
+    test_name: test.test_name.trim(),
+  }));
+
+  return radiologyTests;
 };
 
+// CPOE Porter Interface
 export interface CpoePorter {
   employee_id: number;
   employee_code: string;
@@ -814,19 +895,24 @@ export interface CpoePorter {
   status: string;
 }
 
+// Get CPOE Porter List API
 export const getCpoePorters = async (
   accessToken: string,
   entityId: number,
   patientUid: string,
   signal?: AbortSignal,
 ): Promise<CpoePorter[]> => {
-  const response = await axios.get<{code: number; data: CpoePorter[]}>(
+  const response = await axios.get<{
+    code: number;
+    data: CpoePorter[];
+  }>(
     `${BASE_URL}/api/auth/registrationall`,
     {
       params: {
         entity_id: entityId,
         role_master_name: 71,
-        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_url:
+          `/master/ipd-management/ipd-cpoe/${patientUid}`,
         page_name: patientUid,
       },
       headers: {
@@ -837,40 +923,55 @@ export const getCpoePorters = async (
       signal,
     },
   );
-  if (response.data.code !== 200 || !Array.isArray(response.data.data)) {
+
+  if (
+    response.data.code !== 200 ||
+    !Array.isArray(response.data.data)
+  ) {
     throw new Error('Invalid porter list response');
   }
+
   return response.data.data;
 };
 
+// Create CPOE Investigation Payload Interface
 export interface CreateCpoeInvestigationPayload {
   patient_id: number;
   ipd_admission_id: number;
   dr_id: number;
+
   priority: string;
   order: string;
   order_details: string;
+
   clinical_notes: string;
   clinical_indication: string;
+
   porter_employee_id: number | null;
   porter_name: string | null;
+
   verbal_order: boolean;
   order_type: 'RADIOLOGY';
   radiology_id: number;
 }
 
+// Create CPOE Investigation Order API
 export const createCpoeInvestigationOrder = async (
   accessToken: string,
   entityId: number,
   patientUid: string,
   payload: CreateCpoeInvestigationPayload,
 ) => {
-  const response = await axios.post<{success: boolean; message?: string}>(
+  const response = await axios.post<{
+    success: boolean;
+    message?: string;
+  }>(
     `${BASE_URL}/api/v1/create_ipd_investigation_order`,
     payload,
     {
       params: {
-        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_url:
+          `/master/ipd-management/ipd-cpoe/${patientUid}`,
         page_name: patientUid,
       },
       headers: {
@@ -881,8 +982,13 @@ export const createCpoeInvestigationOrder = async (
       },
     },
   );
+
   if (response.data?.success !== true) {
-    throw new Error(response.data?.message || 'Unable to create investigation order.');
+    throw new Error(
+      response.data?.message ||
+        'Unable to create investigation order.',
+    );
   }
+
   return response.data;
 };
