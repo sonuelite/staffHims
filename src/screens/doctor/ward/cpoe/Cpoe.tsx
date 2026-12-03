@@ -4,6 +4,7 @@ import {useNavigation, useRoute, RouteProp} from '@react-navigation/native';
 import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import {ArrowLeft, UserRound, Pill, ClipboardList, ChevronDown, CalendarClock} from 'lucide-react-native';
 import DateTimePicker, {DateTimePickerAndroid} from '@react-native-community/datetimepicker';
+import DiagnosticsTab from './DiagnosticsTab';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
 import {useSelector} from 'react-redux';
 import type {RootState} from '../../../../store/store';
@@ -48,14 +49,13 @@ const Cpoe = () => {
       DateTimePickerAndroid.open({
         value: initial,
         mode: 'date',
-        onChange: (event, pickedDate) => {
-          if (event.type !== 'set' || !pickedDate) return;
+        // onValueChange fires only when the user confirms; cancelling calls onDismiss (no-op here).
+        onValueChange: (_, pickedDate) => {
           DateTimePickerAndroid.open({
             value: pickedDate,
             mode: 'time',
             is24Hour: true,
-            onChange: (timeEvent, pickedTime) => {
-              if (timeEvent.type !== 'set' || !pickedTime) return;
+            onValueChange: (__, pickedTime) => {
               const combined = new Date(pickedDate);
               combined.setHours(pickedTime.getHours(), pickedTime.getMinutes(), 0, 0);
               setStartDate(combined);
@@ -208,7 +208,7 @@ const Cpoe = () => {
               </TouchableOpacity>
               {!!startDate && <TouchableOpacity onPress={() => setStartDate(null)} style={styles.alignStart}><Text style={styles.link}>Clear</Text></TouchableOpacity>}
               {Platform.OS === 'ios' && iosPickerDate && <View style={styles.dropdownList}>
-                <DateTimePicker value={iosPickerDate} mode="datetime" display="spinner" onChange={(_, value) => value && setIosPickerDate(value)} />
+                <DateTimePicker value={iosPickerDate} mode="datetime" display="spinner" onValueChange={(_, value) => setIosPickerDate(value)} />
                 <TouchableOpacity style={styles.doneButton} onPress={() => { setStartDate(iosPickerDate); setIosPickerDate(null); }}><Text style={styles.primaryText}>Done</Text></TouchableOpacity>
               </View>}
             </View>
@@ -219,7 +219,8 @@ const Cpoe = () => {
             <TouchableOpacity style={[styles.primaryButton, submitting && styles.disabled]} onPress={submitOrder} disabled={submitting} accessibilityState={{disabled: submitting, busy: submitting}}>{submitting ? <ActivityIndicator size="small" color="#fff" /> : <Text style={styles.primaryText}>Add medication order</Text>}</TouchableOpacity>
           </View>
           <View style={styles.card}><View style={styles.headingRow}><ClipboardList size={19} color="#126797" /><Text style={styles.sectionTitle}>Orders placed this session ({orders.length})</Text></View>{orders.length === 0 ? <Text style={styles.empty}>No medication orders placed yet.</Text> : orders.map((order, index) => <View key={`${index}-${order.drug}`} style={styles.order}><View style={styles.flex}><Text style={styles.sectionTitle}>{order.drug}</Text><Text style={styles.body}>{order.dose} � {order.route} � {order.frequency}</Text><Text style={styles.muted}>{order.duration}{order.notes ? ` � ${order.notes}` : ''}</Text><Text style={styles.draftBadge}>ORDERED</Text></View></View>)}</View>
-        </> : <View style={styles.card}><Text style={styles.sectionTitle}>{tab}</Text><Text style={styles.empty}>This section is not available yet.</Text></View>}
+        </> : tab === 'Diagnostics' ? <DiagnosticsTab patient={patient} prescriberName={user ? [user.title, user.first_name, user.last_name].filter(Boolean).join(' ') : undefined} />
+        : <View style={styles.card}><Text style={styles.sectionTitle}>{tab}</Text><Text style={styles.empty}>This section is not available yet.</Text></View>}
       </ScrollView>
     </View>
   );

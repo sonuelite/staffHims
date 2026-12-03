@@ -760,3 +760,42 @@ export const createCpoeMedicationOrder = async (accessToken: string, payload: Cp
   );
   return response.data;
 };
+
+export interface RadiologyTest {
+  id: number;
+  test_code: string;
+  test_name: string;
+  test_category: number;
+  body_part: string | null;
+  hsn_code: number | null;
+  modality: string | null;
+  contrast_required: 'YES' | 'NO' | string;
+  price: string;
+  status: string;
+}
+
+// Radiology / Diagnostic Test List (CPOE)
+export const getCpoeRadiologyTestList = async (accessToken: string, patientUid: string, signal?: AbortSignal): Promise<RadiologyTest[]> => {
+  const response = await axios.get<{success: boolean; data: RadiologyTest[]}>(
+    `${BASE_URL}/api/v1/radiology_test_list`,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid radiology test list response');
+  }
+  // Names can have stray spaces (e.g. " Chest X-Ray"); keep only active tests.
+  return response.data.data
+    .filter(test => !test.status || test.status === 'ACTIVE')
+    .map(test => ({...test, test_name: test.test_name.trim()}));
+};
