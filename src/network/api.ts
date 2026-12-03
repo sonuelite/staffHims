@@ -457,3 +457,244 @@ export const getAdmittedPatientList = async (
 
   return response.data;
 };
+
+export interface HomeMedication {
+  drugName: string;
+  dose: string;
+  frequency: string;
+  route: string;
+}
+
+export interface SavePhysicianAssessmentPayload {
+  physician_assessment_id: number | null;
+  ipd_admission_id: number;
+  patient_id: number;
+  entity_id: number;
+  doctor_id: number;
+
+  chief_complaints: string;
+  history_present_illness: string;
+  past_medical_history: string;
+  past_surgical_history: string;
+  previous_surgeries_hospitalizations: string;
+  family_history: string;
+
+  smoking: boolean;
+  alcohol: boolean;
+  substance_abuse: boolean;
+  personal_habits_details: string;
+  lmp: string | null;
+
+  has_allergy: boolean;
+  allergy_details: string;
+
+  pallor: boolean;
+  icterus: boolean;
+  clubbing: boolean;
+  cyanosis: boolean;
+  edema: boolean;
+  lymphadenopathy: boolean;
+  gcs_score: number | null;
+
+  cvsFindings: string[];
+  rsFindings: string[];
+  cnsFindings: string[];
+  giFindings: string[];
+  nursingPositions: string[];
+
+  homeMedications: HomeMedication[];
+
+  final_diagnosis: string;
+  dietary_directive: string;
+  vitals_frequency: string;
+
+  oxygen_required: boolean;
+  oxygen_flow_rate: string;
+  oxygen_device: string;
+  nursing_care_instructions: string;
+
+  drugOrders: unknown[];
+}
+
+// Save Physician Assessment API
+export const savePhysicianAssessment = async (
+  accessToken: string,
+  patientUid: string,
+  payload: SavePhysicianAssessmentPayload,
+) => {
+  const response = await axios.post(
+    `${BASE_URL}/api/v1/ipd/physician-assessment/save`,
+    payload,
+    {
+      params: {
+        page_url:
+          `/master/ipd-management/physician-assessment/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(payload.entity_id),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+
+  return response.data;
+};
+
+export interface SignPhysicianAssessmentPayload {
+  physician_assessment_id: number;
+  signed_by: number;
+  auth_method: string;
+  signature_data: string;
+  remarks: string;
+}
+
+export const signPhysicianAssessment = async (
+  accessToken: string,
+  patientUid: string,
+  payload: SignPhysicianAssessmentPayload,
+) => {
+  const response = await axios.post(
+    `${BASE_URL}/api/v1/ipd/physician-assessment/sign`,
+    payload,
+    {
+      params: {
+        page_url: `/master/ipd-management/physician-assessment/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+
+  return response.data;
+};
+
+// Get Physician Assessment By Admission API
+export const getPhysicianAssessmentByAdmission = async (
+  accessToken: string,
+  admissionId: number,
+  patientUid: string,
+  signal?: AbortSignal,
+) => {
+  const response = await axios.get(
+    `${BASE_URL}/api/v1/ipd/physician-assessment/by-admission/${admissionId}`,
+    {
+      params: {
+        page_url: `/master/ipd-management/physician-assessment/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  return response.data;
+};
+
+// Fetch Prior Diagnostics API
+export const getPhysicianDiagnostics = async (
+  accessToken: string,
+  admissionId: number,
+  patientUid: string,
+) => {
+  const response = await axios.get(
+    `${BASE_URL}/api/v1/ipd/physician-assessment/diagnostics`,
+    {
+      params: {
+        ipd_admission_id: admissionId,
+        page_url: `/master/ipd-management/physician-assessment/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+      },
+    },
+  );
+
+  return response.data;
+};
+
+// Upload Physician Diagnostic PDF
+// Upload Physician Diagnostic PDF
+export const uploadPhysicianDiagnostic = async (
+  accessToken: string,
+  admissionId: number,
+  patientId: number,
+  patientUid: string,
+  file: {
+    uri: string;
+    name: string;
+    type: string;
+  },
+) => {
+  const formData = new FormData();
+
+  formData.append('ipd_admission_id', String(admissionId));
+  formData.append('patient_id', String(patientId));
+  formData.append('diagnostic_type', 'EXTERNAL_REPORT');
+
+  formData.append('file', {
+    uri: file.uri,
+    name: file.name,
+    type: 'application/pdf',
+  } as any);
+
+  const response = await axios.post(
+    `${BASE_URL}/api/v1/ipd/physician-assessment/diagnostics/upload`,
+    formData,
+    {
+      params: {
+        page_url: `/master/ipd-management/physician-assessment/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+        'Content-Type': 'multipart/form-data',
+      },
+    },
+  );
+
+  return response.data;
+};
+
+// ICD-10 Diagnosis Search API
+export const getICD10List = async (
+  accessToken: string,
+  search: string,
+  patientUid: string,
+  signal?: AbortSignal,
+) => {
+  const response = await axios.get(
+    `${BASE_URL}/api/v1/icd10-list`,
+    {
+      params: {
+        search,
+        page_url: `/master/ipd-management/physician-assessment/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': '1',
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  return response.data;
+};

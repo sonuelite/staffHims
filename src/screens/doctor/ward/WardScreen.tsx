@@ -34,6 +34,7 @@ export type Patient = {
   ipd_admission_id: number;
   ipd_no: string;
   patient_id: number;
+  uid: string; // Add this
   uhid: string;
   patient_name: string;
   age: string;
