@@ -46,17 +46,20 @@ import {
 import type {CpoeMedicationMasters} from '../../../../network/api';
 
 import DiagnosticsTab from './DiagnosticsTab';
+import LabRequisitionTab from './LabRequisitionTab';
+import DietNutritionTab from './DietNutritionTab';
+import DischargeTab from './DischargeTab';
 import CpoeDropdown from '../../../../components/cpoeDropdown/CpoeDropdown';
 
 const tabs = [
   'Doctor',
-  'Nursing',
+  // 'Nursing',
   'Diagnostics',
   'Lab Requisition',
   'Diet & Nutrition',
-  'In-House Transfer',
+  // 'In-House Transfer',
   'Discharge',
-  'OT',
+  // 'OT',
 ];
 
 const PRIORITIES = [
@@ -152,6 +155,10 @@ const Cpoe = () => {
 
   const [diagnosticsVisited, setDiagnosticsVisited] =
     useState(false);
+  const [labRequisitionVisited, setLabRequisitionVisited] =
+    useState(false);
+  const [dietNutritionVisited, setDietNutritionVisited] = useState(false);
+  const [dischargeVisited, setDischargeVisited] = useState(false);
 
   // Medication master states
   const [masters, setMasters] =
@@ -188,6 +195,18 @@ const Cpoe = () => {
     useState<Date | null>(null);
 
   // Keep DiagnosticsTab mounted after first opening
+  useEffect(() => {
+    if (tab === 'Lab Requisition') {
+      setLabRequisitionVisited(true);
+    }
+    if (tab === 'Diet & Nutrition') {
+      setDietNutritionVisited(true);
+    }
+    if (tab === 'Discharge') {
+      setDischargeVisited(true);
+    }
+  }, [tab]);
+
   useEffect(() => {
     if (tab === 'Diagnostics') {
       setDiagnosticsVisited(true);
@@ -1348,8 +1367,34 @@ const Cpoe = () => {
         )}
 
         {/* Other CPOE Tabs */}
+        {labRequisitionVisited && (
+          <View
+            style={
+              tab === 'Lab Requisition'
+                ? styles.diagnosticsVisible
+                : styles.diagnosticsHidden
+            }>
+            <LabRequisitionTab patient={patient} />
+          </View>
+        )}
+
+        {dietNutritionVisited && (
+          <View style={tab === 'Diet & Nutrition' ? styles.diagnosticsVisible : styles.diagnosticsHidden}>
+            <DietNutritionTab patient={patient} />
+          </View>
+        )}
+
+        {dischargeVisited && (
+          <View style={tab === 'Discharge' ? styles.diagnosticsVisible : styles.diagnosticsHidden}>
+            <DischargeTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} />
+          </View>
+        )}
+
         {tab !== 'Doctor' &&
-          tab !== 'Diagnostics' && (
+          tab !== 'Diagnostics' &&
+          tab !== 'Lab Requisition' &&
+          tab !== 'Diet & Nutrition' &&
+          tab !== 'Discharge' && (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>
                 {tab}

@@ -883,6 +883,42 @@ export const getCpoeRadiologyTestList = async (
   return radiologyTests;
 };
 
+// Get CPOE Laboratory Test List API
+export interface CpoeLaboratoryTest {
+  id: number;
+  test_name: string;
+  status: string;
+}
+
+export const getCpoeLaboratoryTestList = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  signal?: AbortSignal,
+): Promise<CpoeLaboratoryTest[]> => {
+  const response = await axios.get<{success: boolean; data: CpoeLaboratoryTest[]}>(
+    `${BASE_URL}/api/v1/getLaboratoryTestListbyParameters`,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  if (response.data.success !== true || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid laboratory test list response');
+  }
+
+  return response.data.data.filter(test => test.status === 'ACTIVE');
+};
+
 // CPOE Porter Interface
 export interface CpoePorter {
   employee_id: number;
@@ -951,6 +987,19 @@ export interface CreateCpoeInvestigationPayload {
   porter_name: string | null;
 
   verbal_order: boolean;
+}
+
+export interface CreateCpoeLaboratoryOrderPayload extends CreateCpoeInvestigationPayload {
+  order_type: 'LAB';
+  laboratory_id: number;
+  laboratory_ids: number[];
+  radiology_id: null;
+  specimen: string;
+  collection_time: string;
+  fasting_required: boolean;
+}
+
+export interface CreateCpoeRadiologyOrderPayload extends CreateCpoeInvestigationPayload {
   order_type: 'RADIOLOGY';
   radiology_id: number;
 }
@@ -960,7 +1009,7 @@ export const createCpoeInvestigationOrder = async (
   accessToken: string,
   entityId: number,
   patientUid: string,
-  payload: CreateCpoeInvestigationPayload,
+  payload: CreateCpoeRadiologyOrderPayload | CreateCpoeLaboratoryOrderPayload,
 ) => {
   const response = await axios.post<{
     success: boolean;
@@ -992,3 +1041,120 @@ export const createCpoeInvestigationOrder = async (
 
   return response.data;
 };
+
+export interface CreateCpoeDietOrderPayload {
+  patient_id: number;
+  ipd_admission_id: number;
+  dr_id: number;
+  diet_type: string;
+  energy_kcal: number | null;
+  protein_g: number | null;
+  fluid_allowance: string | null;
+  consistency_texture: string | null;
+  priority: string;
+  verbal_order: boolean;
+  refer_dietitian: boolean;
+  restrictions_instructions: string | null;
+}
+
+// Create CPOE Diet and Nutrition Order API
+export const createCpoeDietOrder = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  payload: CreateCpoeDietOrderPayload,
+) => {
+  const response = await axios.post<{success: boolean; message?: string}>(
+    `${BASE_URL}/api/v1/ipd/diet-nutrition`,
+    payload,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+
+  if (response.data?.success !== true) {
+    throw new Error(response.data?.message || 'Unable to create diet order.');
+  }
+  return response.data;
+};
+
+export interface CpoeInitiatedDischarge {
+  patient_id: number;
+  ipd_admission_id: number;
+  discharge_type: string;
+  status: string;
+  initiated_by_name: string | null;
+  initiated_at: string | null;
+  admitted_on?: string | null;
+}
+
+// Get CPOE discharge details
+export const getCpoeDischarge = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  signal?: AbortSignal,
+): Promise<CpoeInitiatedDischarge | null> => {
+  const response = await axios.get<{success: boolean; data: CpoeInitiatedDischarge | null}>(
+    `${BASE_URL}/api/v1/ipd-cpoe/ipd/discharge/${encodeURIComponent(patientUid)}`,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+  if (response.data?.success !== true || response.data.data === undefined) {
+    throw new Error('Invalid discharge response');
+  }
+  return response.data.data;
+};
+
+// Initiate CPOE discharge
+export const initiateCpoeDischarge = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  payload: {discharge_type: string},
+) => {
+  const response = await axios.post<{
+    success: boolean;
+    message?: string;
+    data: CpoeInitiatedDischarge;
+  }>(
+    `${BASE_URL}/api/v1/ipd-cpoe/ipd/discharge/${encodeURIComponent(patientUid)}/initiate`,
+    payload,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}`,
+        page_name: patientUid,
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+  if (response.data?.success !== true || !response.data.data) {
+    throw new Error(response.data?.message || 'Unable to initiate discharge.');
+  }
+  return response.data;
+};
+
