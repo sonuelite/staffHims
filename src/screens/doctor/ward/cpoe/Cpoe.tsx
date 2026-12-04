@@ -48,7 +48,6 @@ import type {CpoeMedicationMasters} from '../../../../network/api';
 import DiagnosticsTab from './DiagnosticsTab';
 import LabRequisitionTab from './LabRequisitionTab';
 import DietNutritionTab from './DietNutritionTab';
-import DischargeTab from './DischargeTab';
 import CpoeDropdown from '../../../../components/cpoeDropdown/CpoeDropdown';
 
 const tabs = [
@@ -58,7 +57,6 @@ const tabs = [
   'Lab Requisition',
   'Diet & Nutrition',
   // 'In-House Transfer',
-  'Discharge',
   // 'OT',
 ];
 
@@ -158,7 +156,6 @@ const Cpoe = () => {
   const [labRequisitionVisited, setLabRequisitionVisited] =
     useState(false);
   const [dietNutritionVisited, setDietNutritionVisited] = useState(false);
-  const [dischargeVisited, setDischargeVisited] = useState(false);
 
   // Medication master states
   const [masters, setMasters] =
@@ -201,9 +198,6 @@ const Cpoe = () => {
     }
     if (tab === 'Diet & Nutrition') {
       setDietNutritionVisited(true);
-    }
-    if (tab === 'Discharge') {
-      setDischargeVisited(true);
     }
   }, [tab]);
 
@@ -1384,17 +1378,10 @@ const Cpoe = () => {
           </View>
         )}
 
-        {dischargeVisited && (
-          <View style={tab === 'Discharge' ? styles.diagnosticsVisible : styles.diagnosticsHidden}>
-            <DischargeTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} />
-          </View>
-        )}
-
         {tab !== 'Doctor' &&
           tab !== 'Diagnostics' &&
           tab !== 'Lab Requisition' &&
-          tab !== 'Diet & Nutrition' &&
-          tab !== 'Discharge' && (
+          tab !== 'Diet & Nutrition' && (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>
                 {tab}

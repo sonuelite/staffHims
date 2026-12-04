@@ -322,9 +322,7 @@ const renderPatient: ListRenderItem<Patient> = ({item}) => {
         </TouchableOpacity>
         <TouchableOpacity
           style={styles.actionButton}
-          onPress={() => {
-            console.log('Discharge action selected');
-          }}>
+          onPress={() => navigation.navigate('Discharge', {patient: item})}>
           <FileText size={14} color="#059669" />
 
           <Text style={styles.dischargeText}>

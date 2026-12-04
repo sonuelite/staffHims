@@ -113,7 +113,7 @@ const DischargeTab = ({patient}: Props) => {
       <View style={styles.headingRow}>
         <View style={styles.icon}><Stethoscope size={20} color="#087F8C" /></View>
         <View style={styles.headingText}>
-          <Text style={styles.title}>Discharge</Text>
+          <Text style={styles.title}>Discharge Initiated</Text>
           <Text style={styles.muted}>Responsible physician: {patient.doctor_name || 'Not available'}</Text>
         </View>
       </View>
@@ -143,6 +143,8 @@ const DischargeTab = ({patient}: Props) => {
         searchable={false}
         disabled={saving || loading || !!loadError || !!discharge}
       />
+      <Text style={styles.label}>HOLD REASON</Text>
+      <Text style={styles.value}>{discharge?.clinical_remarks || 'Not available'}</Text>
       <View style={styles.actions}>
         <TouchableOpacity onPress={handleInitiateDischarge} disabled={saving || loading || !!loadError || !!discharge} style={[styles.button, (saving || loading || !!loadError || !!discharge) && styles.buttonDisabled]} accessibilityRole="button" accessibilityState={{disabled: saving || loading || !!loadError || !!discharge, busy: saving || loading}}>
           {saving ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.buttonText}>Initiate discharge</Text>}

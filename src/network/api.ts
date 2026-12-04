@@ -1095,6 +1095,7 @@ export interface CpoeInitiatedDischarge {
   initiated_by_name: string | null;
   initiated_at: string | null;
   admitted_on?: string | null;
+  clinical_remarks?: string | null;
 }
 
 // Get CPOE discharge details
