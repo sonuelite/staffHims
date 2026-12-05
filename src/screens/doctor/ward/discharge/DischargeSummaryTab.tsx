@@ -1,4 +1,4 @@
-import React, {useState} from 'react';
+import React, {useRef, useState} from 'react';
 import {StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {ClipboardList, FileSignature} from 'lucide-react-native';
 
@@ -6,6 +6,16 @@ import type {Patient} from '../WardScreen';
 
 type Props = {
   patient: Patient;
+};
+
+type DischargeMedication = {
+  id: number;
+  genericName: string;
+  brandName: string;
+  dosage: string;
+  route: string;
+  frequency: string;
+  duration: string;
 };
 
 const DischargeSummaryTab = ({patient}: Props) => {
@@ -20,6 +30,29 @@ const DischargeSummaryTab = ({patient}: Props) => {
   const [directives, setDirectives] = useState('');
   const [woundCare, setWoundCare] = useState('');
   const [signingRemarks, setSigningRemarks] = useState('');
+  const [medications, setMedications] = useState<DischargeMedication[]>([]);
+  const nextMedicationId = useRef(0);
+
+  const handleAddMedication = () => {
+    const medication: DischargeMedication = {
+      id: nextMedicationId.current++,
+      genericName: '',
+      brandName: '',
+      dosage: '',
+      route: '',
+      frequency: '',
+      duration: '',
+    };
+    setMedications(current => [...current, medication]);
+  };
+
+  const handleChangeMedication = (id: number, field: Exclude<keyof DischargeMedication, 'id'>, value: string) => {
+    setMedications(current => current.map(item => item.id === id ? {...item, [field]: value} : item));
+  };
+
+  const handleRemoveMedication = (id: number) => {
+    setMedications(current => current.filter(item => item.id !== id));
+  };
 
   return (
     <View style={styles.card}>
@@ -57,9 +90,31 @@ const DischargeSummaryTab = ({patient}: Props) => {
       {/* Discharge medications */}
       <Text style={styles.label}>Discharge Medications</Text>
       <View style={styles.medicationHeader}><Text style={styles.medicationHeaderText}>Medications</Text></View>
-      <Text style={styles.empty}>Medication entry and import are not connected yet.</Text>
+      {medications.length === 0 && <Text style={styles.empty}>No medications added yet.</Text>}
+      {medications.map((medication, index) => (
+        <View key={medication.id} style={styles.medicationCard}>
+          <View style={styles.medicationTitleRow}>
+            <Text style={styles.title}>Medication {index + 1}</Text>
+            <TouchableOpacity onPress={() => handleRemoveMedication(medication.id)} accessibilityRole="button" accessibilityLabel={`Remove medication ${index + 1}`}>
+              <Text style={styles.removeText}>Remove</Text>
+            </TouchableOpacity>
+          </View>
+          <Text style={styles.label}>Generic name</Text>
+          <TextInput value={medication.genericName} onChangeText={value => handleChangeMedication(medication.id, 'genericName', value)} placeholder="Enter generic name" placeholderTextColor="#94A3B8" style={styles.input} />
+          <Text style={styles.label}>Brand name</Text>
+          <TextInput value={medication.brandName} onChangeText={value => handleChangeMedication(medication.id, 'brandName', value)} placeholder="Enter brand name" placeholderTextColor="#94A3B8" style={styles.input} />
+          <Text style={styles.label}>Dosage</Text>
+          <TextInput value={medication.dosage} onChangeText={value => handleChangeMedication(medication.id, 'dosage', value)} placeholder="Enter dosage" placeholderTextColor="#94A3B8" style={styles.input} />
+          <Text style={styles.label}>Route</Text>
+          <TextInput value={medication.route} onChangeText={value => handleChangeMedication(medication.id, 'route', value)} placeholder="Enter route" placeholderTextColor="#94A3B8" style={styles.input} />
+          <Text style={styles.label}>Frequency</Text>
+          <TextInput value={medication.frequency} onChangeText={value => handleChangeMedication(medication.id, 'frequency', value)} placeholder="Enter frequency" placeholderTextColor="#94A3B8" style={styles.input} />
+          <Text style={styles.label}>Duration</Text>
+          <TextInput value={medication.duration} onChangeText={value => handleChangeMedication(medication.id, 'duration', value)} placeholder="Enter duration" placeholderTextColor="#94A3B8" style={styles.input} />
+        </View>
+      ))}
       <View style={styles.actions}>
-        <TouchableOpacity disabled style={styles.outlineButton} accessibilityRole="button" accessibilityState={{disabled: true}}><Text style={styles.disabledText}>+ Add Medication</Text></TouchableOpacity>
+        <TouchableOpacity onPress={handleAddMedication} style={styles.outlineButton} accessibilityRole="button"><Text style={styles.addText}>+ Add Medication</Text></TouchableOpacity>
         <TouchableOpacity disabled style={styles.outlineButton} accessibilityRole="button" accessibilityState={{disabled: true}}><Text style={styles.disabledText}>Import from CPOE Prescriptions</Text></TouchableOpacity>
       </View>
 
@@ -111,9 +166,13 @@ const styles = StyleSheet.create({
   medicationHeader: {backgroundColor: '#126797', borderTopLeftRadius: 6, borderTopRightRadius: 6, padding: 12},
   medicationHeaderText: {color: '#FFFFFF', fontSize: 13, fontWeight: '700'},
   empty: {borderWidth: 1, borderColor: '#DBE5EF', padding: 16, textAlign: 'center', color: '#71849A', fontSize: 12},
+  medicationCard: {borderWidth: 1, borderColor: '#DBE5EF', padding: 12},
+  medicationTitleRow: {flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between'},
+  removeText: {fontSize: 13, color: '#C53B3B'},
   actions: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14},
   outlineButton: {borderWidth: 1, borderColor: '#D3E0EC', borderRadius: 6, padding: 10},
   disabledText: {fontSize: 12, fontWeight: '600', color: '#94A3B8'},
+  addText: {fontSize: 12, fontWeight: '600', color: '#126797'},
   signatureCard: {backgroundColor: '#FFF8DF', borderWidth: 1, borderColor: '#FFE3A1', borderRadius: 6, padding: 12, marginTop: 18},
   readOnly: {borderWidth: 1, borderColor: '#D3E0EC', borderRadius: 6, padding: 12, backgroundColor: '#F8FAFC'},
 });
