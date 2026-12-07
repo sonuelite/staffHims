@@ -1,5 +1,103 @@
 import axios from 'axios';
 const BASE_URL = 'https://hims-api.zynotechnologies.com';
+
+export interface DischargeSummaryAiContext {
+  success: boolean;
+  data: {
+    admission: {ipd_admission_id: number; patient_id: number};
+    [key: string]: unknown;
+  };
+}
+
+export interface DischargeSummaryAiDraft {
+  ipd_admission_id: number;
+  patient_id: number;
+  diagnosis: string | null;
+  course: string | null;
+  procedures: string | null;
+  advice: string | null;
+  followUp: string | null;
+  followUpDate: string | null;
+  admission_source: string | null;
+  reason_for_admission: string | null;
+  condition_on_admission: string | null;
+  condition_on_discharge: string | null;
+  comorbidities: string | null;
+  medications: {generic: string | null; brand: string | null; dosage: string | null; route: string | null; frequency: string | null; duration: string | null}[] | null;
+}
+
+export interface SaveDischargeSummaryPayload {
+  entity_id: number;
+  discharge_id: number | null;
+  ipd_admission_id: number;
+  patient_id: number;
+  diagnosis: string;
+  course: string;
+  procedures: string;
+  advice: string;
+  followUp: string;
+  followUpDate: string | null;
+  admission_source: string;
+  reason_for_admission: string;
+  condition_on_admission: string;
+  condition_on_discharge: string;
+  comorbidities: string | null;
+  medications: {generic: string; brand: string; dosage: string; route: string; frequency: string; duration: string}[];
+}
+
+export const saveDischargeSummary = async (
+  accessToken: string,
+  payload: SaveDischargeSummaryPayload,
+) => {
+  const response = await axios.post<{
+    success: boolean;
+    message?: string;
+    data?: {discharge_id: number; ipd_admission_id: number; patient_id: number};
+  }>(
+    `${BASE_URL}/api/ipd/discharge-summary`,
+    payload,
+    {
+      params: {page_url: '/master/ipd-management/discharge', page_name: 'discharge'},
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(payload.entity_id),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+  if (response.data?.success !== true || !response.data.data) {
+    throw new Error('Unable to save discharge summary');
+  }
+  return response.data;
+};
+
+export const getDischargeSummaryAiContext = async (
+  accessToken: string, entityId: number, admissionId: number, date: string, signal?: AbortSignal,
+): Promise<DischargeSummaryAiContext> => {
+  const response = await axios.get<DischargeSummaryAiContext>(
+    `${BASE_URL}/api/v1/ipd/discharge-summary/ai-context/${admissionId}`,
+    {
+      params: {date, page_url: '/master/ipd-management/discharge', page_name: 'discharge'},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  if (response.data?.success !== true || !response.data.data?.admission) {
+    throw new Error('Invalid discharge summary context response');
+  }
+  return response.data;
+};
+
+export const getDischargeSummaryAiDraft = async (
+  accessToken: string, context: DischargeSummaryAiContext, signal?: AbortSignal,
+): Promise<DischargeSummaryAiDraft> => {
+  const response = await axios.post<DischargeSummaryAiDraft>(
+    'https://aihims.zynotechnologies.com/ipd/discharge-per-day', context,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json'}, signal},
+  );
+  return response.data;
+};
 // const BASE_URL = 'http://192.168.1.79:3000';
 
 export const staffLogin = async (

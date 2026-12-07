@@ -58,7 +58,7 @@ const Discharge = () => {
           <DischargeTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} />
         </View>
         <View style={tab === tabs[1] ? styles.visible : styles.hidden}>
-          <DischargeSummaryTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} />
+          <DischargeSummaryTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} isActive={tab === tabs[1]} />
         </View>
         {tab === tabs[2] && <ConsumableAuditTab />}
         {tab === tabs[3] && <FinalChartLockTab />}
