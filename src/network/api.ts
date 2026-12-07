@@ -72,6 +72,110 @@ export const saveDischargeSummary = async (
   return response.data;
 };
 
+export interface DischargeSummarySignature {
+  discharge_id: number;
+  is_signed: boolean;
+  signed_by_name: string | null;
+  signed_at: string | null;
+  sign_remarks: string | null;
+  signature_data: string | null;
+}
+
+export interface SavedDischargeSummary {
+  discharge_id: number;
+  entity_id: number;
+  ipd_admission_id: number;
+  patient_id: number;
+  final_diagnosis: string | null;
+  treatment_course: string | null;
+  procedures: string | null;
+  advice: string | null;
+  follow_up: string | null;
+  follow_up_date: string | null;
+  admission_source: string | null;
+  reason_for_admission: string | null;
+  condition_on_admission: string | null;
+  condition_on_discharge: string | null;
+  comorbidities: string | null;
+  medications: {generic: string | null; brand: string | null; dosage: string | null; route: string | null; frequency: string | null; duration: string | null}[] | null;
+}
+
+export const getSavedDischargeSummary = async (
+  accessToken: string,
+  entityId: number,
+  admissionId: number,
+  signal?: AbortSignal,
+) => {
+  const response = await axios.get<{success: boolean; data: SavedDischargeSummary}>(
+    `${BASE_URL}/api/ipd/discharge-summary/${admissionId}`,
+    {
+      params: {page_url: '/master/ipd-management/discharge', page_name: 'discharge'},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  return response.data;
+};
+
+export const getDischargeSummarySignature = async (
+  accessToken: string,
+  entityId: number,
+  id: number,
+  signal?: AbortSignal,
+) => {
+  const response = await axios.get<{success: boolean; data: DischargeSummarySignature}>(
+    `${BASE_URL}/api/ipd/discharge-summary/${id}/signature`,
+    {
+      params: {page_url: '/master/ipd-management/discharge', page_name: 'discharge'},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  return response.data;
+};
+
+export const signDischargeSummary = async (
+  accessToken: string,
+  entityId: number,
+  payload: {ipd_admission_id: number; signature_data: string; sign_remarks: string},
+) => {
+  const response = await axios.post<{
+    success: boolean;
+    message?: string;
+    data?: DischargeSummarySignature;
+  }>(`${BASE_URL}/api/ipd/discharge-summary/sign`, payload, {
+    params: {page_url: '/master/ipd-management/discharge', page_name: 'discharge'},
+    headers: {
+      Authorization: `Bearer ${accessToken}`,
+      'x-entity-id': String(entityId),
+      Accept: 'application/json',
+      'Content-Type': 'application/json',
+    },
+  });
+  return response.data;
+};
+
+export const unsignDischargeSummary = async (
+  accessToken: string,
+  entityId: number,
+  admissionId: number,
+) => {
+  const response = await axios.post<{success: boolean; message?: string}>(
+    `${BASE_URL}/api/ipd/discharge-summary/unsign`,
+    {ipd_admission_id: admissionId},
+    {
+      params: {page_url: '/master/ipd-management/discharge', page_name: 'discharge'},
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+  return response.data;
+};
+
 export const getDischargeSummaryAiContext = async (
   accessToken: string, entityId: number, admissionId: number, date: string, signal?: AbortSignal,
 ): Promise<DischargeSummaryAiContext> => {
