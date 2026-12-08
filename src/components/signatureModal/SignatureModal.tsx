@@ -16,6 +16,7 @@ import SignatureCanvas, {
 interface SignatureModalProps {
   visible: boolean;
   doctorName: string;
+  title?: string;
   onClose: () => void;
   onSave: (signature: string) => void;
 }
@@ -23,6 +24,7 @@ interface SignatureModalProps {
 const SignatureModal = ({
   visible,
   doctorName,
+  title = "Doctor's Signature",
   onClose,
   onSave,
 }: SignatureModalProps) => {
@@ -58,7 +60,7 @@ const SignatureModal = ({
         <View style={styles.signatureModal}>
 
           <Text style={styles.signatureTitle}>
-            Doctor's Signature
+            {title}
           </Text>
 
           <Text style={styles.signatureSubtitle}>
