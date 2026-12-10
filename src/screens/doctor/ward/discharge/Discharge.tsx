@@ -8,17 +8,10 @@ import {useSafeAreaInsets} from 'react-native-safe-area-context';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
 import DischargeTab from './DischargeTab';
 import DischargeSummaryTab from './DischargeSummaryTab';
-import ConsumableAuditTab from './ConsumableAuditTab';
-import FinalChartLockTab from './FinalChartLockTab';
-import FinancialReviewTab from './FinancialReviewTab';
 
 const tabs = [
   'Discharge Initiated',
   'Discharge Summary',
-  'Consumable Audit',
-  'Final Chart Lock',
-  'Financial Review',
-  'Ledger Clearance',
 ];
 
 const Discharge = () => {
@@ -60,13 +53,6 @@ const Discharge = () => {
         <View style={tab === tabs[1] ? styles.visible : styles.hidden}>
           <DischargeSummaryTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} isActive={tab === tabs[1]} />
         </View>
-        {tab === tabs[2] && <ConsumableAuditTab key={`${patient.uid}-${patient.ipd_admission_id}`} patient={patient} />}
-        {tab === tabs[3] && <FinalChartLockTab />}
-        {tab === tabs[4] && <FinancialReviewTab />}
-        {tab !== tabs[0] && tab !== tabs[1] && tab !== tabs[2] && tab !== tabs[3] && tab !== tabs[4] && <View style={styles.emptyCard}>
-          <Text style={styles.sectionTitle}>{tab}</Text>
-          <Text style={styles.emptyText}>This section is not available yet.</Text>
-        </View>}
       </ScrollView>
     </View>
   );
@@ -89,7 +75,4 @@ const styles = StyleSheet.create({
   activeTabText: {color: '#FFFFFF'},
   visible: {display: 'flex'},
   hidden: {display: 'none'},
-  emptyCard: {backgroundColor: '#FFFFFF', borderRadius: 10, borderWidth: 1, borderColor: '#DBE5EF', padding: 16},
-  sectionTitle: {fontSize: 16, fontWeight: '700', color: '#173B63'},
-  emptyText: {fontSize: 13, color: '#71849A', marginTop: 10},
 });
