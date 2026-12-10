@@ -657,53 +657,6 @@ const Cpoe = () => {
           </Text>
         </View>
 
-        {/* Order Summary */}
-        <View style={styles.stats}>
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>
-              ACTIVE ORDERS
-            </Text>
-
-            <Text style={styles.statValue}>—</Text>
-          </View>
-
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>
-              AWAITING NURSE VERIFICATION
-            </Text>
-
-            <Text style={styles.statValue}>—</Text>
-          </View>
-
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>
-              STAT ORDERS
-            </Text>
-
-            <Text
-              style={[
-                styles.statValue,
-                {color: '#DE3030'},
-              ]}>
-              —
-            </Text>
-          </View>
-
-          <View style={styles.stat}>
-            <Text style={styles.statLabel}>
-              VERBAL ORDERS TO COUNTERSIGN
-            </Text>
-
-            <Text
-              style={[
-                styles.statValue,
-                {color: '#7649B8'},
-              ]}>
-              —
-            </Text>
-          </View>
-        </View>
-
         {/* Ordering Physician and Assigned Nurse */}
         <View style={styles.card}>
           <Text style={styles.muted}>
@@ -1508,32 +1461,6 @@ const styles = StyleSheet.create({
     height: 1,
     backgroundColor: '#E7EEF4',
     marginVertical: 12,
-  },
-  stats: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 10,
-  },
-  stat: {
-    width: '48%',
-    flexGrow: 1,
-    backgroundColor: '#fff',
-    borderColor: '#DCE6EF',
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 14,
-    minHeight: 80,
-  },
-  statLabel: {
-    fontSize: 10,
-    color: '#71849A',
-    fontWeight: '600',
-  },
-  statValue: {
-    fontSize: 20,
-    color: '#174E78',
-    fontWeight: '700',
-    marginTop: 8,
   },
   topGap: {
     marginTop: 10,

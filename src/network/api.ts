@@ -1121,6 +1121,140 @@ export const getCpoeLaboratoryTestList = async (
   return response.data.data.filter(test => test.status === 'ACTIVE');
 };
 
+export interface CpoeDoctorHandoverHistory {
+  handover_id: number;
+  handover_date: string;
+  handover_at: string | null;
+  status: string;
+  from_doctor_signed_at: string | null;
+  to_doctor_signed_at: string | null;
+  from_doctor_name: string | null;
+  to_doctor_name: string | null;
+  clinical_summary: string | null;
+  clinical_stability: string | null;
+  key_interventions: string | null;
+  pending_diagnostic_loops: string | null;
+  medication_changes: string | null;
+  escalation_triggers: string | null;
+  discharge_disposition_plan: string | null;
+  remarks: string | null;
+  rejected_reason: string | null;
+}
+
+export const getCpoeDoctorHandoverHistory = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  admissionId: number,
+  signal?: AbortSignal,
+): Promise<CpoeDoctorHandoverHistory[]> => {
+  const response = await axios.get<{success: boolean; data: CpoeDoctorHandoverHistory[]}>(
+    `${BASE_URL}/api/v1/ipd-cpoe/doctor-handover/history/${admissionId}`,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}/doctor-handover`,
+        page_name: 'doctor-handover',
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid handover history response');
+  }
+  return response.data.data;
+};
+
+export interface CreateCpoeDoctorHandoverPayload {
+  ipd_admission_id: number;
+  patient_id: number;
+  entity_id: number;
+  from_doctor_id: number;
+  to_doctor_id: number;
+  handover_date: string;
+  clinical_summary: string | null;
+  clinical_stability: string | null;
+  key_interventions: string | null;
+  pending_diagnostic_loops: string | null;
+  medication_changes: string | null;
+  escalation_triggers: string | null;
+  discharge_disposition_plan: string | null;
+  from_doctor_signature: string;
+  from_doctor_signed_at: string;
+  from_doctor_signature_remarks: string | null;
+  remarks: string | null;
+  created_by: number;
+}
+
+export const createCpoeDoctorHandover = async (
+  accessToken: string,
+  patientUid: string,
+  payload: CreateCpoeDoctorHandoverPayload,
+) => {
+  const response = await axios.post<{success: boolean; message?: string}>(
+    `${BASE_URL}/api/v1/ipd-cpoe/doctor-handover`,
+    payload,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}/doctor-handover`,
+        page_name: 'doctor-handover',
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(payload.entity_id),
+        Accept: 'application/json',
+        'Content-Type': 'application/json',
+      },
+    },
+  );
+
+  if (response.data?.success === false) {
+    throw new Error(response.data.message || 'Unable to create handover.');
+  }
+  return response.data;
+};
+
+// Doctor handover receiving doctors
+export interface CpoeHandoverDoctor {
+  employee_id: number;
+  title: string | null;
+  first_name: string;
+  middle_name: string | null;
+  last_name: string | null;
+}
+
+export const getCpoeHandoverDoctors = async (
+  accessToken: string,
+  entityId: number,
+  patientUid: string,
+  signal?: AbortSignal,
+): Promise<CpoeHandoverDoctor[]> => {
+  const response = await axios.get<{success: boolean; data: CpoeHandoverDoctor[]}>(
+    `${BASE_URL}/api/v1/ipd-cpoe/doctor-handover/doctors`,
+    {
+      params: {
+        page_url: `/master/ipd-management/ipd-cpoe/${patientUid}/doctor-handover`,
+        page_name: 'doctor-handover',
+      },
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'x-entity-id': String(entityId),
+        Accept: 'application/json',
+      },
+      signal,
+    },
+  );
+
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid handover doctor list response');
+  }
+  return response.data.data;
+};
+
 // CPOE Porter Interface
 export interface CpoePorter {
   employee_id: number;
