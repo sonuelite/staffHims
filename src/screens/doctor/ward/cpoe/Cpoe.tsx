@@ -48,6 +48,7 @@ import type {CpoeMedicationMasters} from '../../../../network/api';
 import DiagnosticsTab from './DiagnosticsTab';
 import LabRequisitionTab from './LabRequisitionTab';
 import DietNutritionTab from './DietNutritionTab';
+import DocHandoverTab from './DocHandoverTab';
 import CpoeDropdown from '../../../../components/cpoeDropdown/CpoeDropdown';
 
 const tabs = [
@@ -56,6 +57,7 @@ const tabs = [
   'Diagnostics',
   'Lab Requisition',
   'Diet & Nutrition',
+  'Doc Handover',
   // 'In-House Transfer',
   // 'OT',
 ];
@@ -156,6 +158,7 @@ const Cpoe = () => {
   const [labRequisitionVisited, setLabRequisitionVisited] =
     useState(false);
   const [dietNutritionVisited, setDietNutritionVisited] = useState(false);
+  const [docHandoverVisited, setDocHandoverVisited] = useState(false);
 
   // Medication master states
   const [masters, setMasters] =
@@ -734,7 +737,12 @@ const Cpoe = () => {
           {tabs.map(item => (
             <TouchableOpacity
               key={item}
-              onPress={() => setTab(item)}
+              onPress={() => {
+                if (item === 'Doc Handover') {
+                  setDocHandoverVisited(true);
+                }
+                setTab(item);
+              }}
               style={[
                 styles.tab,
                 tab === item && styles.activeTab,
@@ -1287,6 +1295,27 @@ const Cpoe = () => {
                   </Text>
                 )}
               </TouchableOpacity>
+
+              {/* Document Actions */}
+              <View style={styles.documentActions}>
+                <TouchableOpacity
+                  style={[styles.documentButton, styles.disabled]}
+                  disabled
+                  accessibilityRole="button"
+                  accessibilityState={{disabled: true}}>
+                  <Text style={styles.primaryText}>E-Sign</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={styles.documentButton}
+                  onPress={() => {
+                    setDocHandoverVisited(true);
+                    setTab('Doc Handover');
+                  }}
+                  accessibilityRole="button"
+                  >
+                  <Text style={styles.primaryText}>Doc Handover</Text>
+                </TouchableOpacity>
+              </View>
             </View>
 
             {/* Medication Orders List */}
@@ -1378,9 +1407,16 @@ const Cpoe = () => {
           </View>
         )}
 
+        {docHandoverVisited && (
+          <View style={tab === 'Doc Handover' ? styles.diagnosticsVisible : styles.diagnosticsHidden}>
+            <DocHandoverTab patient={patient} />
+          </View>
+        )}
+
         {tab !== 'Doctor' &&
           tab !== 'Diagnostics' &&
           tab !== 'Lab Requisition' &&
+          tab !== 'Doc Handover' &&
           tab !== 'Diet & Nutrition' && (
             <View style={styles.card}>
               <Text style={styles.sectionTitle}>
@@ -1681,6 +1717,18 @@ const styles = StyleSheet.create({
     color: '#fff',
     fontWeight: '700',
     fontSize: 13,
+  },
+  documentActions: {
+    flexDirection: 'row',
+    gap: 10,
+    marginTop: 10,
+  },
+  documentButton: {
+    flex: 1,
+    backgroundColor: '#126797',
+    borderRadius: 6,
+    padding: 13,
+    alignItems: 'center',
   },
   empty: {
     color: '#71849A',
