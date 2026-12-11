@@ -3,13 +3,13 @@ import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import {
   Users,
   Stethoscope,
-  ClipboardList,
+  Ambulance,
   UserRound,
   BedDouble,
 } from 'lucide-react-native';
 import QueueScreen from '../screens/doctor/queue/QueueScreen';
 import ConsultScreen from '../screens/doctor/consult/ConsultScreen';
-import RxLedgerScreen from '../screens/doctor/rxLedger/RxLedgerScreen';
+import EmergencyPatientScreen from '../screens/doctor/emergency/EmergencyPatientScreen';
 import SelfServiceScreen from '../screens/doctor/selfService/SelfServiceScreen';
 import WardsScreen from '../screens/doctor/ward/WardScreen';
 
@@ -17,7 +17,7 @@ export type DoctorTabParamList = {
   Queue: undefined;
   Consult: undefined;
   Wards: undefined;
-  RxLedger: undefined;
+  Emergency: undefined;
   SelfService: undefined;
 };
 
@@ -76,12 +76,12 @@ export default function DoctorTabNavigator() {
       />
       
       <Tab.Screen
-        name="RxLedger"
-        component={RxLedgerScreen}
+        name="Emergency"
+        component={EmergencyPatientScreen}
         options={{
-          tabBarLabel: 'Rx Ledger',
+          tabBarLabel: 'Emergency',
           tabBarIcon: ({ color, size }) => (
-            <ClipboardList color={color} size={size} />
+            <Ambulance color={color} size={size} />
           ),
         }}
       />

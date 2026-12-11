@@ -1121,6 +1121,58 @@ export const getCpoeLaboratoryTestList = async (
   return response.data.data.filter(test => test.status === 'ACTIVE');
 };
 
+export interface EmergencyReferral {
+  id: number;
+  referral_no: string;
+  uhid: string | null;
+  uhid_type: string | null;
+  patient_name: string | null;
+  age: string | null;
+  gender: string | null;
+  triage_level: string | null;
+  triage_level_desc: string | null;
+  brought_by_name: string | null;
+  brought_by_relationship: string | null;
+  brought_by_contact: string | null;
+  admitting_consultant_name: string | null;
+  consultant_digital_sign: string | null;
+  is_mlc: boolean;
+  mlc_causes: string[] | null;
+  status: string | null;
+  arrival_mode: string | null;
+  is_revisit: boolean;
+  createdAt: string;
+}
+
+export interface EmergencyReferralResponse {
+  success: boolean;
+  data: EmergencyReferral[];
+  stats: {total: number; red: number; orange: number; yellow: number; mlc: number};
+  page: number;
+  totalPages: number;
+  totalCount: number;
+}
+
+export const getEmergencyReferrals = async (
+  accessToken: string,
+  entityId: number,
+  page: number,
+  signal?: AbortSignal,
+): Promise<EmergencyReferralResponse> => {
+  const response = await axios.get<EmergencyReferralResponse>(
+    `${BASE_URL}/api/v1/emergency-referrals`,
+    {
+      params: {page, limit: 10, page_url: '/master/emergency-management/referral-list', page_name: 'referral-list'},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  if (!response.data.success || !Array.isArray(response.data.data) || !response.data.stats) {
+    throw new Error('Invalid emergency referrals response');
+  }
+  return response.data;
+};
+
 export interface CpoeDoctorHandoverHistory {
   handover_id: number;
   handover_date: string;
