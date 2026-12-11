@@ -1,5 +1,6 @@
 import React from 'react';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
+import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import {
   Users,
   Stethoscope,
@@ -10,6 +11,8 @@ import {
 import QueueScreen from '../screens/doctor/queue/QueueScreen';
 import ConsultScreen from '../screens/doctor/consult/ConsultScreen';
 import EmergencyPatientScreen from '../screens/doctor/emergency/EmergencyPatientScreen';
+import BundleScreen from '../screens/doctor/emergency/BundleScreen';
+import type {EmergencyReferral} from '../network/api';
 import SelfServiceScreen from '../screens/doctor/selfService/SelfServiceScreen';
 import WardsScreen from '../screens/doctor/ward/WardScreen';
 
@@ -22,6 +25,20 @@ export type DoctorTabParamList = {
 };
 
 const Tab = createBottomTabNavigator<DoctorTabParamList>();
+export type EmergencyStackParamList = {
+  EmergencyPatients: undefined;
+  Bundle: {referral: EmergencyReferral};
+};
+const EmergencyStack = createNativeStackNavigator<EmergencyStackParamList>();
+
+function EmergencyNavigator() {
+  return (
+    <EmergencyStack.Navigator screenOptions={{headerShown: false}}>
+      <EmergencyStack.Screen name="EmergencyPatients" component={EmergencyPatientScreen} />
+      <EmergencyStack.Screen name="Bundle" component={BundleScreen} />
+    </EmergencyStack.Navigator>
+  );
+}
 
 export default function DoctorTabNavigator() {
   return (
@@ -77,7 +94,7 @@ export default function DoctorTabNavigator() {
       
       <Tab.Screen
         name="Emergency"
-        component={EmergencyPatientScreen}
+        component={EmergencyNavigator}
         options={{
           tabBarLabel: 'Emergency',
           tabBarIcon: ({ color, size }) => (
