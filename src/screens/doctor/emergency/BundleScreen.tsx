@@ -1,13 +1,27 @@
 ﻿import React from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
-import {ArrowLeft, ClipboardList} from 'lucide-react-native';
+import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+// import {Ambulance, ArrowLeft, ClipboardList} from 'lucide-react-native';
+import {
+  Ambulance,
+  ArrowLeft,
+  ClipboardList,
+  HeartPulse,
+  Activity,
+  Droplets,
+  Wind,
+  Brain,
+  Clock,
+  Syringe,
+  UserRound,
+} from 'lucide-react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSelector} from 'react-redux';
+import axios from 'axios';
 
 import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
 import type {EmergencyStackParamList} from '../../../navigator/DoctorTabNavigator';
-import {getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyMedicationOrders, getEmergencyPharmacyStatus} from '../../../network/api';
-import type {EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus} from '../../../network/api';
+import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyMedicationOrders, getEmergencyPharmacyStatus} from '../../../network/api';
+import type {AmbulanceMission, EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus} from '../../../network/api';
 import type {RootState} from '../../../store/store';
 
 const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStackParamList, 'Bundle'>) => {
@@ -30,6 +44,38 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const [historyLoading, setHistoryLoading] = React.useState(true);
   const [historyError, setHistoryError] = React.useState('');
   const [historyRefreshCount, setHistoryRefreshCount] = React.useState(0);
+
+  const [mission, setMission] = React.useState<AmbulanceMission | null>(null);
+  const [ambulanceLoading, setAmbulanceLoading] = React.useState(true);
+  const [ambulanceError, setAmbulanceError] = React.useState('');
+  const [ambulanceRefreshCount, setAmbulanceRefreshCount] = React.useState(0);
+
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    const fetchAmbulanceRecord = async () => {
+      setMission(null);
+      if (!accessToken || !entityId || !referral.id) {
+        setAmbulanceError('Unable to load the ambulance record. Please check the referral and your session.');
+        setAmbulanceLoading(false);
+        return;
+      }
+      setAmbulanceLoading(true);
+      setAmbulanceError('');
+      try {
+        const record = await getAmbulanceMissionByReferral(accessToken, entityId, referral.id, controller.signal);
+        if (!controller.signal.aborted) setMission(record);
+      } catch (requestError) {
+        if (!controller.signal.aborted && !(axios.isAxiosError(requestError) && requestError.response?.status === 404)) {
+          setAmbulanceError('Unable to load the ambulance record. Please try again.');
+        }
+      } finally {
+        if (!controller.signal.aborted) setAmbulanceLoading(false);
+      }
+    };
+    fetchAmbulanceRecord();
+    return () => controller.abort();
+  }, [accessToken, entityId, referral.id, ambulanceRefreshCount]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -155,7 +201,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
           </View>
           <Text style={styles.referralText}>Referral: {referral.referral_no}</Text>
           <Text style={styles.referralText}>Status: {referral.status || 'Not available'}</Text>
-          <Text style={styles.unavailable}>Vitals and allergy information unavailable</Text>
+          {/* <Text style={styles.unavailable}>Vitals and allergy information unavailable</Text> */}
         </View>
 
         {/* Emergency bundle selection */}
@@ -232,6 +278,260 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
             </View>
           ))}
         </View>
+        {/* Pre-hospital ambulance record for the selected referral */}
+    <View style={styles.ambulanceSection}>
+      <View style={styles.ambulanceHeader}>
+        <View style={styles.ambulanceIcon}><Ambulance size={20} color="#1769AA" /></View>
+        <Text style={styles.ambulanceTitle}>Pre-Hospital Ambulance Record</Text>
+        {!!mission?.triage && <Text style={styles.ambulanceTriage}>{mission.triage}</Text>}
+      </View>
+      {ambulanceLoading && <ActivityIndicator color="#145C98" style={styles.ambulanceNotice} />}
+      {!!ambulanceError && <View><Text style={styles.ambulanceNotice}>{ambulanceError}</Text><TouchableOpacity onPress={() => setAmbulanceRefreshCount(count => count + 1)} accessibilityRole="button"><Text style={styles.ambulanceRetry}>Retry</Text></TouchableOpacity></View>}
+      {!ambulanceLoading && !ambulanceError && !mission && <Text style={styles.ambulanceNotice}>No ambulance record found for this referral.</Text>}
+      {!ambulanceLoading && !ambulanceError && mission && <>
+        {/* Mission details */}
+        <View style={styles.ambulanceGrid}>
+          {[
+            ['Ambulance', [mission.unit?.name, mission.unit?.type, mission.unit?.registration].filter(Boolean).join(' · ')],
+            ['Paramedic', mission.paramedic], ['Incident', mission.location], ['Call nature', mission.nature],
+            ['Dispatched', formatOrderDate(mission.dispatched_at)], ['Arrived', formatOrderDate(mission.arrived_at)], ['Bay', mission.bay?.name],
+          ].map(([label, value]) => <View key={label} style={styles.ambulanceDetail}><Text style={styles.ambulanceLabel}>{label}</Text><Text style={styles.ambulanceValue}>{value || 'Not available'}</Text></View>)}
+        </View>
+        {/* MIST and SBAR handover information */}
+        <View style={styles.ambulancePanel}><Text style={styles.ambulancePanelTitle}>MIST</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Mechanism: </Text>{mission.mechanism || 'Not available'}</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Injuries: </Text>{mission.injury || 'Not available'}</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Signs: </Text>See vitals in transit below.</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Treatment: </Text>See treatments below.</Text>
+        </View>
+        <View style={styles.ambulancePanel}><Text style={styles.ambulancePanelTitle}>SBAR</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Situation: </Text>{[mission.age != null ? `${mission.age} years` : null, mission.gender, mission.triage, mission.nature].filter(Boolean).join(' · ') || 'Not available'}</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Background: </Text>History: {mission.history || 'Not available'}. Allergies: {mission.allergies || 'Not available'}.</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Assessment: </Text>See vitals in transit below.</Text>
+          <Text style={styles.ambulanceLine}><Text style={styles.ambulanceBold}>Recommendation: </Text>{mission.recommendation || 'Not available'}</Text>
+        </View>
+        {/* Transit observations and treatments */}
+{/* Vitals in Transit */}
+<View style={styles.transitSectionHeader}>
+  <View style={styles.transitSectionIcon}>
+    <HeartPulse size={20} color="#1769AA" />
+  </View>
+
+  <Text style={styles.transitSectionTitle}>
+    Vitals in Transit
+  </Text>
+
+  <Text style={styles.transitCount}>
+    {mission.vitals?.length ?? 0}
+  </Text>
+</View>
+
+{!mission.vitals?.length && (
+  <View style={styles.transitEmptyCard}>
+    <HeartPulse size={30} color="#94A3B8" />
+    <Text style={styles.transitEmptyText}>
+      No vitals recorded.
+    </Text>
+  </View>
+)}
+
+{mission.vitals?.map(vital => (
+  <View key={vital.id} style={styles.transitCard}>
+    <View style={styles.transitDateRow}>
+      <Clock size={14} color="#526D85" />
+
+      <Text style={styles.transitDate}>
+        {formatOrderDate(vital.recorded_at)}
+      </Text>
+    </View>
+
+    <Text style={styles.transitPhase}>
+      {vital.phase || 'Phase unavailable'}
+    </Text>
+
+    <View style={styles.vitalsGrid}>
+      {[
+        {
+          label: 'Heart Rate',
+          value: vital.hr ?? '—',
+          icon: HeartPulse,
+        },
+        {
+          label: 'Blood Pressure',
+          value: `${vital.sbp ?? '—'}/${vital.dbp ?? '—'}`,
+          icon: Activity,
+        },
+        {
+          label: 'SpO₂',
+          value:
+            vital.spo2 != null ? `${vital.spo2}%` : '—',
+          icon: Droplets,
+        },
+        {
+          label: 'Respiratory Rate',
+          value: vital.rr ?? '—',
+          icon: Wind,
+        },
+        {
+          label: 'EtCO₂',
+          value: vital.etco2 ?? '—',
+          icon: Wind,
+        },
+        {
+          label: 'GCS',
+          value: vital.gcs ?? '—',
+          icon: Brain,
+        },
+        {
+          label: 'Pain Score',
+          value: vital.pain ?? '—',
+          icon: Activity,
+        },
+        {
+          label: 'Rhythm',
+          value: vital.rhythm || 'Not available',
+          icon: HeartPulse,
+        },
+      ].map(item => {
+        const Icon = item.icon;
+
+        return (
+          <View key={item.label} style={styles.vitalItem}>
+            <View style={styles.vitalLabelRow}>
+              <Icon size={15} color="#1769AA" />
+
+              <Text style={styles.vitalLabel}>
+                {item.label}
+              </Text>
+            </View>
+
+            <Text style={styles.vitalValue}>
+              {item.value}
+            </Text>
+          </View>
+        );
+      })}
+    </View>
+
+    {!!vital.notes && (
+      <View style={styles.transitNotesCard}>
+        <Text style={styles.transitNotesLabel}>
+          Notes
+        </Text>
+
+        <Text style={styles.transitNotesText}>
+          {vital.notes}
+        </Text>
+      </View>
+    )}
+  </View>
+))}
+
+{/* Treatment Given */}
+<View style={styles.transitSectionHeader}>
+  <View style={styles.transitSectionIcon}>
+    <Syringe size={20} color="#1769AA" />
+  </View>
+
+  <Text style={styles.transitSectionTitle}>
+    Treatment Given
+  </Text>
+
+  <Text style={styles.transitCount}>
+    {mission.procedures?.length ?? 0}
+  </Text>
+</View>
+
+{!mission.procedures?.length && (
+  <View style={styles.transitEmptyCard}>
+    <Syringe size={30} color="#94A3B8" />
+
+    <Text style={styles.transitEmptyText}>
+      No treatments recorded.
+    </Text>
+  </View>
+)}
+
+{mission.procedures?.map(procedure => (
+  <View key={procedure.id} style={styles.treatmentCard}>
+    <View style={styles.treatmentHeader}>
+      <View style={styles.treatmentIcon}>
+        <Syringe size={21} color="#1769AA" />
+      </View>
+
+      <View style={styles.treatmentInfo}>
+        <Text style={styles.treatmentName}>
+          {procedure.name || 'Treatment unavailable'}
+        </Text>
+
+        <Text style={styles.treatmentDose}>
+          Dose: {procedure.dose || 'Not available'}
+        </Text>
+      </View>
+    </View>
+
+    <View style={styles.transitDateRow}>
+      <Clock size={14} color="#526D85" />
+
+      <Text style={styles.transitDate}>
+        {formatOrderDate(procedure.recorded_at)}
+      </Text>
+    </View>
+
+    <View style={styles.treatmentDivider} />
+
+    <View style={styles.treatmentDetails}>
+      <View style={styles.treatmentDetailItem}>
+        <View style={styles.vitalLabelRow}>
+          <UserRound size={14} color="#1769AA" />
+
+          <Text style={styles.treatmentLabel}>
+            Performed by
+          </Text>
+        </View>
+
+        <Text style={styles.treatmentValue}>
+          {procedure.by || 'Not available'}
+        </Text>
+      </View>
+
+      <View style={styles.treatmentDetailItem}>
+        <View style={styles.vitalLabelRow}>
+          <Activity size={14} color="#1769AA" />
+
+          <Text style={styles.treatmentLabel}>
+            Outcome
+          </Text>
+        </View>
+
+        <Text style={styles.treatmentValue}>
+          {procedure.outcome || 'Not available'}
+        </Text>
+      </View>
+    </View>
+
+    {!!procedure.notes && (
+      <View style={styles.transitNotesCard}>
+        <Text style={styles.transitNotesLabel}>
+          Notes
+        </Text>
+
+        <Text style={styles.transitNotesText}>
+          {procedure.notes}
+        </Text>
+      </View>
+    )}
+  </View>
+))}
+        <Text style={styles.ambulanceHeading}>SPECIAL PRECAUTIONS</Text><Text style={styles.ambulanceLine}>{mission.special_precautions || 'None recorded.'}</Text>
+        <Text style={styles.ambulanceHeading}>PATIENT VALUABLES & BELONGINGS</Text><Text style={styles.ambulanceLine}>{mission.patient_valuables || 'None recorded.'}</Text>
+        {!!mission.handover && <View style={styles.ambulanceHandover}><Text style={styles.ambulanceHandoverTitle}>HANDOVER</Text>
+          <Text style={styles.ambulanceLine}>Signed by {mission.handover.signed_by || 'Not available'}{mission.handover.designation ? `, ${mission.handover.designation}` : ''} · {formatOrderDate(mission.handover.signed_at)}</Text>
+          {!!mission.handover.remarks && <Text style={styles.ambulanceLine}>{mission.handover.remarks}</Text>}
+          {!!mission.handover.signature && <Image source={{uri: mission.handover.signature}} style={styles.ambulanceSignature} resizeMode="contain" accessibilityLabel="Handover signature" />}
+        </View>}
+      </>}
+    </View>
       </ScrollView>
     </View>
   );
@@ -274,4 +574,212 @@ const styles = StyleSheet.create({
   historyCount: {backgroundColor: '#EAF3FC', color: '#1769AA', fontSize: 12, fontWeight: '700', overflow: 'hidden', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 12},
   pharmacyTitle: {fontSize: 15, fontWeight: '700', color: '#087C78'},
   pharmacyText: {fontSize: 12, color: '#71849A', marginTop: 8},
+
+  ambulanceSection: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#DFE8F1', marginTop: 16, padding: 16},
+  ambulanceHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
+  ambulanceIcon: {width: 38, height: 38, borderRadius: 10, backgroundColor: '#EAF3FC', alignItems: 'center', justifyContent: 'center'},
+  ambulanceTitle: {flex: 1, fontSize: 17, fontWeight: '700', color: '#173B63'},
+  ambulanceTriage: {color: '#C93535', backgroundColor: '#FEE7E7', overflow: 'hidden', padding: 6, borderRadius: 8, fontSize: 12, fontWeight: '700'},
+  ambulanceNotice: {fontSize: 12, color: '#71849A', marginTop: 14},
+  ambulanceRetry: {fontSize: 13, color: '#126797', fontWeight: '700', marginTop: 8},
+  ambulanceGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 14},
+  ambulanceDetail: {minWidth: '46%', flexGrow: 1, flexBasis: '46%', backgroundColor: '#F5F8FB', borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 8, padding: 10},
+  ambulanceLabel: {fontSize: 11, color: '#71849A', fontWeight: '600'},
+  ambulanceValue: {fontSize: 13, color: '#173B63', fontWeight: '600', marginTop: 4},
+  ambulancePanel: {borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 8, padding: 12, marginTop: 12},
+  ambulancePanelTitle: {fontSize: 13, color: '#1769AA', fontWeight: '700'},
+  ambulanceLine: {fontSize: 12, color: '#526D85', marginTop: 6, lineHeight: 18},
+  ambulanceBold: {fontSize: 12, color: '#173B63', fontWeight: '700'},
+  ambulanceHeading: {fontSize: 12, color: '#526D85', fontWeight: '700', marginTop: 18},
+  ambulanceRecord: {borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 8, padding: 12, marginTop: 8},
+  ambulanceHandover: {backgroundColor: '#EFFBF2', borderWidth: 1, borderColor: '#BDE9C9', borderRadius: 8, padding: 12, marginTop: 16},
+  ambulanceHandoverTitle: {fontSize: 12, color: '#258146', fontWeight: '700'},
+  ambulanceSignature: {width: 150, height: 54, backgroundColor: '#fff', marginTop: 8, borderRadius: 4},
+  transitSectionHeader: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 10,
+  marginTop: 22,
+  marginBottom: 12,
+},
+transitSectionIcon: {
+  width: 36,
+  height: 36,
+  borderRadius: 9,
+  backgroundColor: '#EAF3FC',
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+transitSectionTitle: {
+  flex: 1,
+  fontSize: 15,
+  fontWeight: '700',
+  color: '#173B63',
+},
+transitCount: {
+  fontSize: 12,
+  fontWeight: '700',
+  color: '#1769AA',
+  backgroundColor: '#EAF3FC',
+  paddingHorizontal: 10,
+  paddingVertical: 5,
+  borderRadius: 8,
+  overflow: 'hidden',
+},
+transitCard: {
+  backgroundColor: '#FFFFFF',
+  borderWidth: 1,
+  borderColor: '#DFE8F1',
+  borderRadius: 12,
+  padding: 12,
+  marginBottom: 10,
+},
+transitDateRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 6,
+},
+transitDate: {
+  flex: 1,
+  fontSize: 12,
+  color: '#526D85',
+},
+transitPhase: {
+  alignSelf: 'flex-start',
+  backgroundColor: '#EAF3FC',
+  color: '#1769AA',
+  fontSize: 12,
+  fontWeight: '600',
+  paddingHorizontal: 10,
+  paddingVertical: 5,
+  borderRadius: 6,
+  overflow: 'hidden',
+  marginTop: 10,
+},
+vitalsGrid: {
+  flexDirection: 'row',
+  flexWrap: 'wrap',
+  justifyContent: 'space-between',
+  rowGap: 8,
+  marginTop: 12,
+},
+vitalItem: {
+  width: '48.5%',
+  backgroundColor: '#F5F8FB',
+  borderWidth: 1,
+  borderColor: '#E5EDF5',
+  borderRadius: 9,
+  padding: 10,
+  minHeight: 76,
+  justifyContent: 'center',
+},
+vitalLabelRow: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 5,
+},
+vitalLabel: {
+  flex: 1,
+  fontSize: 11,
+  fontWeight: '700',
+  color: '#647B91',
+},
+vitalValue: {
+  fontSize: 13,
+  color: '#233C57',
+  marginTop: 8,
+},
+transitNotesCard: {
+  backgroundColor: '#F5F8FB',
+  borderRadius: 8,
+  padding: 10,
+  marginTop: 12,
+},
+transitNotesLabel: {
+  fontSize: 12,
+  fontWeight: '700',
+  color: '#526D85',
+},
+transitNotesText: {
+  fontSize: 13,
+  color: '#173B63',
+  lineHeight: 19,
+  marginTop: 4,
+},
+transitEmptyCard: {
+  backgroundColor: '#F5F8FB',
+  borderWidth: 1,
+  borderColor: '#DFE8F1',
+  borderRadius: 10,
+  padding: 22,
+  alignItems: 'center',
+  justifyContent: 'center',
+  gap: 8,
+},
+transitEmptyText: {
+  fontSize: 13,
+  color: '#71849A',
+  textAlign: 'center',
+},
+treatmentCard: {
+  backgroundColor: '#FFFFFF',
+  borderWidth: 1,
+  borderColor: '#DFE8F1',
+  borderRadius: 12,
+  padding: 12,
+  marginBottom: 10,
+},
+treatmentHeader: {
+  flexDirection: 'row',
+  alignItems: 'center',
+  gap: 10,
+  marginBottom: 12,
+},
+treatmentIcon: {
+  width: 42,
+  height: 42,
+  backgroundColor: '#EAF3FC',
+  borderRadius: 10,
+  alignItems: 'center',
+  justifyContent: 'center',
+},
+treatmentInfo: {
+  flex: 1,
+},
+treatmentName: {
+  fontSize: 14,
+  fontWeight: '700',
+  color: '#173B63',
+},
+treatmentDose: {
+  fontSize: 12,
+  color: '#526D85',
+  marginTop: 4,
+},
+treatmentDivider: {
+  height: 1,
+  backgroundColor: '#DFE8F1',
+  marginVertical: 12,
+},
+treatmentDetails: {
+  flexDirection: 'row',
+  gap: 12,
+},
+treatmentDetailItem: {
+  flex: 1,
+  backgroundColor: '#F5F8FB',
+  borderRadius: 8,
+  padding: 10,
+},
+treatmentLabel: {
+  flex: 1,
+  fontSize: 11,
+  color: '#647B91',
+  fontWeight: '700',
+},
+treatmentValue: {
+  fontSize: 13,
+  color: '#233C57',
+  marginTop: 6,
+},
 });

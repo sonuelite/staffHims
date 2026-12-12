@@ -1182,6 +1182,43 @@ export const getEmergencyBundles = async (
   return response.data.data;
 };
 
+export interface AmbulanceMission {
+  referral_id: number;
+  triage: string | null;
+  nature: string | null;
+  location: string | null;
+  age: number | null;
+  gender: string | null;
+  allergies: string | null;
+  history: string | null;
+  paramedic: string | null;
+  mechanism: string | null;
+  injury: string | null;
+  recommendation: string | null;
+  special_precautions: string | null;
+  patient_valuables: string | null;
+  dispatched_at: string | null;
+  arrived_at: string | null;
+  unit: {name: string | null; type: string | null; registration: string | null} | null;
+  bay: {name: string | null} | null;
+  vitals: {id: number; phase: string | null; hr: number | null; sbp: number | null; dbp: number | null; spo2: number | null; rr: number | null; etco2: number | null; gcs: number | null; pain: number | null; rhythm: string | null; notes: string | null; recorded_at: string | null}[] | null;
+  procedures: {id: number; name: string | null; dose: string | null; by: string | null; outcome: string | null; notes: string | null; recorded_at: string | null}[] | null;
+  handover: {signed_by: string | null; designation: string | null; remarks: string | null; signed_at: string | null; signature: string | null} | null;
+}
+
+export const getAmbulanceMissionByReferral = async (
+  accessToken: string, entityId: number, referralId: number, signal?: AbortSignal,
+): Promise<AmbulanceMission | null> => {
+  const response = await axios.get<{success: boolean; data: AmbulanceMission | null}>(
+    `${BASE_URL}/api/v1/ambulance/missions/by-referral/${referralId}`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  if (!response.data.success || (response.data.data && response.data.data.referral_id !== referralId)) {
+    throw new Error('Invalid ambulance mission response');
+  }
+  return response.data.data ?? null;
+};
+
 export interface EmergencyMedicationOrder {
   id: number;
   item_name: string | null;
