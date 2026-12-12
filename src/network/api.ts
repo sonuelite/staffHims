@@ -1153,6 +1153,136 @@ export interface EmergencyReferralResponse {
   totalCount: number;
 }
 
+export interface EmergencyBundle {
+  id: number;
+  name: string;
+  description: string | null;
+  color: string | null;
+  display_order: number;
+  is_active: boolean;
+  is_deleted: boolean;
+  items: {id: number; is_active: boolean; is_deleted: boolean}[];
+}
+
+export const getEmergencyBundles = async (
+  accessToken: string,
+  entityId: number,
+  signal?: AbortSignal,
+): Promise<EmergencyBundle[]> => {
+  const response = await axios.get<{success: boolean; data: EmergencyBundle[]}>(
+    `${BASE_URL}/api/v1/cpoe/bundles`,
+    {
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid emergency bundles response');
+  }
+  return response.data.data;
+};
+
+export interface EmergencyMedicationOrder {
+  id: number;
+  item_name: string | null;
+  quantity: number | null;
+  unit: string | null;
+  route: string | null;
+  priority: string | null;
+  instructions: string | null;
+  status: string | null;
+}
+
+export const getEmergencyMedicationOrders = async (
+  accessToken: string,
+  entityId: number,
+  referralId: number,
+  signal?: AbortSignal,
+): Promise<EmergencyMedicationOrder[]> => {
+  const response = await axios.get<{success: boolean; data: EmergencyMedicationOrder[]}>(
+    `${BASE_URL}/api/v1/cpoe/order-items`,
+    {
+      params: {item_type: 'MEDICATION', emergency_referral_id: referralId},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  console.log('Emergency medication orders response:', response.data);
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid medication orders response');
+  }
+  return response.data.data;
+};
+
+export interface EmergencyPharmacyItem {
+  request_id: number;
+  medicine_name: string | null;
+  brand_name: string | null;
+  generic_name: string | null;
+  order_no: string | null;
+  ordered_qty: number | null;
+  issued_qty: string | null;
+  returned_qty: string | null;
+  status: string | null;
+  requested_at: string | null;
+  issued_at: string | null;
+  dispensed_by: string | null;
+  batches: {batch_no: string | null; qty: string | null}[];
+}
+
+export interface EmergencyPharmacyStatus {
+  order_days: number;
+  items: EmergencyPharmacyItem[];
+}
+
+export const getEmergencyPharmacyStatus = async (
+  accessToken: string,
+  entityId: number,
+  referralId: number,
+  signal?: AbortSignal,
+): Promise<EmergencyPharmacyStatus> => {
+  const response = await axios.get<{code: number; data: EmergencyPharmacyStatus}>(
+    `${BASE_URL}/api/v1/hospitalPurchase/pharmacy/er/${referralId}`,
+    {
+      params: {entity_id: entityId},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  if (response.data.code !== 200 || !response.data.data || !Array.isArray(response.data.data.items)) {
+    throw new Error('Invalid pharmacy status response');
+  }
+  return response.data.data;
+};
+
+export interface EmergencyCpoeOrder {
+  id: number;
+  order_no: string | null;
+  status: string | null;
+  ordered_by_name: string | null;
+  ordered_at: string | null;
+  items: {id: number}[];
+}
+
+export const getEmergencyCpoeOrders = async (
+  accessToken: string,
+  entityId: number,
+  referralId: number,
+  signal?: AbortSignal,
+): Promise<EmergencyCpoeOrder[]> => {
+  const response = await axios.get<{success: boolean; data: EmergencyCpoeOrder[]}>(
+    `${BASE_URL}/api/v1/emergency-referrals/${referralId}/cpoe-orders`,
+    {
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid emergency order history response');
+  }
+  return response.data.data;
+};
+
 export const getEmergencyReferrals = async (
   accessToken: string,
   entityId: number,
