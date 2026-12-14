@@ -360,7 +360,7 @@ export const getPatientClinicalNotes = async (
 };
 
 // Get Medicine List API
-export const getMedicineList = async (accessToken: string) => {
+export const getMedicineList = async (accessToken: string, entityId = 1) => {
   const response = await axios.get(
     `${BASE_URL}/api/v1/medicine-list`,
     {
@@ -370,7 +370,7 @@ export const getMedicineList = async (accessToken: string) => {
       },
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'x-entity-id': '1',
+        'x-entity-id': String(entityId),
         Accept: 'application/json',
       },
     },
@@ -402,6 +402,7 @@ export const getDosageList = async (accessToken: string) => {
 // Get Medicine Frequency List API
 export const getMedicineFrequencyList = async (
   accessToken: string,
+  entityId = 1,
 ) => {
   const response = await axios.get(
     `${BASE_URL}/api/v1/medicine-frequency-list`,
@@ -412,7 +413,7 @@ export const getMedicineFrequencyList = async (
       },
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'x-entity-id': '1',
+        'x-entity-id': String(entityId),
         Accept: 'application/json',
       },
     },
@@ -446,6 +447,7 @@ export const getMedicineDurationList = async (
 // Get Medicine Route List API
 export const getMedicineRouteList = async (
   accessToken: string,
+  entityId = 1,
 ) => {
   const response = await axios.get(
     `${BASE_URL}/api/v1/medicine-route-list`,
@@ -456,7 +458,7 @@ export const getMedicineRouteList = async (
       },
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'x-entity-id': '1',
+        'x-entity-id': String(entityId),
         Accept: 'application/json',
       },
     },
@@ -520,6 +522,7 @@ export const savePrescription = async (
 // Get Laboratory Test List API
 export const getLaboratoryTestList = async (
   accessToken: string,
+  entityId = 1,
 ) => {
   const response = await axios.get(
     `${BASE_URL}/api/v1/laboratory_test_list`,
@@ -530,7 +533,7 @@ export const getLaboratoryTestList = async (
       },
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'x-entity-id': '1',
+        'x-entity-id': String(entityId),
         Accept: 'application/json',
       },
     },
@@ -542,6 +545,7 @@ export const getLaboratoryTestList = async (
 // Get Radiology Test List API
 export const getRadiologyTestList = async (
   accessToken: string,
+  entityId = 1,
 ) => {
   const response = await axios.get(
     `${BASE_URL}/api/v1/radiology_test_list`,
@@ -552,7 +556,7 @@ export const getRadiologyTestList = async (
       },
       headers: {
         Authorization: `Bearer ${accessToken}`,
-        'x-entity-id': '1',
+        'x-entity-id': String(entityId),
         Accept: 'application/json',
       },
     },
@@ -1161,7 +1165,7 @@ export interface EmergencyBundle {
   display_order: number;
   is_active: boolean;
   is_deleted: boolean;
-  items: {id: number; is_active: boolean; is_deleted: boolean}[];
+  items: {id: number; item_type: string; item_name: string | null; item_code: string | null; default_quantity: number | null; unit: string | null; route: string | null; is_stat: boolean; instructions: string | null; sequence: number; is_active: boolean; is_deleted: boolean; medicine: {selling_price: string | null} | null}[];
 }
 
 export const getEmergencyBundles = async (

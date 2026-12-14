@@ -19,6 +19,7 @@ import {useSelector} from 'react-redux';
 import axios from 'axios';
 
 import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
+import EmergencyBundleModal from '../../../components/EmergencyBundleModal';
 import type {EmergencyStackParamList} from '../../../navigator/DoctorTabNavigator';
 import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyMedicationOrders, getEmergencyPharmacyStatus} from '../../../network/api';
 import type {AmbulanceMission, EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus} from '../../../network/api';
@@ -29,6 +30,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
   const [bundles, setBundles] = React.useState<EmergencyBundle[]>([]);
+  const [selectedBundle, setSelectedBundle] = React.useState<EmergencyBundle | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [refreshCount, setRefreshCount] = React.useState(0);
@@ -217,11 +219,12 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
           {!!error && <View><Text style={styles.notice}>{error}</Text><TouchableOpacity onPress={() => setRefreshCount(current => current + 1)} accessibilityRole="button"><Text style={styles.retry}>Retry</Text></TouchableOpacity></View>}
           {!loading && !error && bundles.length === 0 && <Text style={styles.notice}>No emergency bundles found.</Text>}
           {!loading && !error && bundles.map(bundle => (
-            <View key={bundle.id} style={[styles.bundleCard, {backgroundColor: bundle.color || '#3478EA'}]}>
+            <TouchableOpacity key={bundle.id} style={[styles.bundleCard, {backgroundColor: bundle.color || '#3478EA'}]} onPress={() => setSelectedBundle(bundle)} accessibilityRole="button" accessibilityLabel={`Open ${bundle.name}`}>
               <Text style={styles.bundleName}>{bundle.name}</Text>
               {!!bundle.description && <Text style={styles.bundleDescription}>{bundle.description}</Text>}
               <Text style={styles.bundleDescription}>{Array.isArray(bundle.items) ? `${bundle.items.filter(item => item.is_active && !item.is_deleted).length} pre-filled orders` : 'Order count unavailable'}</Text>
-            </View>
+              <Text style={styles.bundleDescription}>Apply Bundle</Text>
+            </TouchableOpacity>
           ))}
           {/* Medication orders for the selected referral */}
           <Text style={styles.ordersTitle}>Medication Orders{!medicationsLoading && !medicationsError ? ` (${medicationOrders.length})` : ''}</Text>
@@ -533,6 +536,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
       </>}
     </View>
       </ScrollView>
+      <EmergencyBundleModal bundle={selectedBundle} onClose={() => setSelectedBundle(null)} />
     </View>
   );
 };
