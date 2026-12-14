@@ -1165,8 +1165,52 @@ export interface EmergencyBundle {
   display_order: number;
   is_active: boolean;
   is_deleted: boolean;
-  items: {id: number; item_type: string; item_name: string | null; item_code: string | null; default_quantity: number | null; unit: string | null; route: string | null; is_stat: boolean; instructions: string | null; sequence: number; is_active: boolean; is_deleted: boolean; medicine: {selling_price: string | null} | null}[];
+  items: {id: number; item_type: string; item_name: string | null; item_code: string | null; laboratory_id?: number | null; radiology_id?: number | null; medicine_id?: number | null; default_quantity: number | null; unit: string | null; route: string | null; is_stat: boolean; instructions: string | null; sequence: number; is_active: boolean; is_deleted: boolean; medicine: {selling_price: string | null} | null}[];
 }
+
+export interface SubmitEmergencyCpoeOrderPayload {
+  emergency_referral_id: number | string;
+  bundle_id: number;
+  clinical_notes: string;
+  ordered_by_id: number;
+  ordered_by_name: string;
+  esign: {
+    signature_data: string;
+    signed_by: number;
+    signed_by_name: string;
+    signed_at: string;
+    order_type: 'CPOE_ORDER';
+  };
+  digital_sign: 'E_SIGN_VERIFIED';
+  items: {
+    item_type: string;
+    item_name: string;
+    item_code?: string | null;
+    laboratory_id?: number | null;
+    radiology_id?: number | null;
+    medicine_id?: number | null;
+    quantity: number;
+    unit?: string | null;
+    unit_price?: number;
+    route?: string | null;
+    is_stat: boolean;
+    instructions: string;
+  }[];
+}
+
+export const submitEmergencyCpoeOrder = async (
+  accessToken: string,
+  entityId: number,
+  payload: SubmitEmergencyCpoeOrderPayload,
+) => {
+  const response = await axios.post<{success: boolean; message: string}>(
+    `${BASE_URL}/api/v1/cpoe/orders/custom`,
+    payload,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json', 'Content-Type': 'application/json'}},
+  );
+  if (!response.data.success) throw new Error(response.data.message || 'Unable to submit orders');
+  return response.data;
+};
 
 export const getEmergencyBundles = async (
   accessToken: string,

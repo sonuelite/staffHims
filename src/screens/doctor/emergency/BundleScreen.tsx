@@ -536,7 +536,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
       </>}
     </View>
       </ScrollView>
-      <EmergencyBundleModal bundle={selectedBundle} onClose={() => setSelectedBundle(null)} />
+      <EmergencyBundleModal bundle={selectedBundle} referralId={referral.id} onClose={() => setSelectedBundle(null)} onSubmitted={() => {setSelectedBundle(null); setMedicationsRefreshCount(value => value + 1); setPharmacyRefreshCount(value => value + 1); setHistoryRefreshCount(value => value + 1);}} />
     </View>
   );
 };

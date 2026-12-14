@@ -1,4 +1,5 @@
-import React, {useEffect, useState} from 'react';
+import React, {useEffect, useRef, useState} from 'react';
+import axios from 'axios';
 import {ActivityIndicator, Alert, Image, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {Ban, Brain, Check, Droplet, Heart, Hourglass, Timer, TriangleAlert, X} from 'lucide-react-native';
 import {useSelector} from 'react-redux';
@@ -6,7 +7,7 @@ import {SafeAreaView} from 'react-native-safe-area-context';
 
 import CpoeDropdown from './cpoeDropdown/CpoeDropdown';
 import SignatureModal from './signatureModal/SignatureModal';
-import {getLaboratoryTestList, getMedicineFrequencyList, getMedicineList, getMedicineRouteList, getRadiologyTestList} from '../network/api';
+import {getLaboratoryTestList, getMedicineFrequencyList, getMedicineList, getMedicineRouteList, getRadiologyTestList, submitEmergencyCpoeOrder} from '../network/api';
 import type {EmergencyBundle} from '../network/api';
 import type {RootState} from '../store/store';
 
@@ -22,15 +23,17 @@ const NURSING_PRESETS = [
 ];
 
 type Category = 'DIAGNOSTIC' | 'RADIOLOGY' | 'MEDICATION' | 'NURSING';
-type CatalogItem = {id: number; test_name?: string; item_name?: string; generic_name?: string; status?: string | boolean; price?: string | number | null; selling_price?: string | number | null};
-type Order = {key: string; type: string; name: string; nursingCategory: string; notes: string; priority: string; bundleDefault: string; dose: string; route: string; frequency: string; quantity: string; price: string; selected: boolean};
+type CatalogItem = {id: number; test_name?: string; test_code?: string; item_code?: string; item_name?: string; generic_name?: string; status?: string | boolean; price?: string | number | null; selling_price?: string | number | null};
+type Order = {key: string; type: string; name: string; code?: string | null; catalogId?: number | null; unit?: string | null; defaultQuantity?: number | null; nursingCategory: string; notes: string; priority: string; bundleDefault: string; dose: string; route: string; frequency: string; quantity: string; price: string; selected: boolean};
 
 interface Props {
   bundle: EmergencyBundle | null;
+  referralId: number;
   onClose: () => void;
+  onSubmitted: () => void;
 }
 
-const EmergencyBundleModal = ({bundle, onClose}: Props) => {
+const EmergencyBundleModal = ({bundle, referralId, onClose, onSubmitted}: Props) => {
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const user = useSelector((state: RootState) => state.auth.user);
   const [tab, setTab] = useState<'add' | 'active'>('add');
@@ -56,11 +59,13 @@ const EmergencyBundleModal = ({bundle, onClose}: Props) => {
   const [quantity, setQuantity] = useState('');
   const [signature, setSignature] = useState('');
   const [showSignature, setShowSignature] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   useEffect(() => {
     if (!bundle) return;
     setOrders((Array.isArray(bundle.items) ? bundle.items : []).filter(item => item.is_active && !item.is_deleted).sort((a, b) => a.sequence - b.sequence).map(item => ({
-      key: `bundle-${item.id}`, type: item.item_type, name: item.item_name || 'Order name unavailable', nursingCategory: '', notes: item.instructions || '', priority: item.is_stat ? 'STAT' : 'Not specified',
+      key: `bundle-${item.id}`, type: item.item_type, name: item.item_name || 'Order name unavailable', code: item.item_code, catalogId: item.item_type === 'DIAGNOSTIC' ? item.laboratory_id : item.item_type === 'RADIOLOGY' ? item.radiology_id : item.item_type === 'MEDICATION' ? item.medicine_id : null, unit: item.unit, defaultQuantity: item.default_quantity, nursingCategory: '', notes: item.instructions || '', priority: item.is_stat ? 'STAT' : 'Not specified',
       bundleDefault: item.default_quantity != null ? `${item.default_quantity}${item.unit ? ` ${item.unit}` : ''}` : '', dose: '',
       route: item.route || '', frequency: '', quantity: '', price: item.item_type === 'MEDICATION' ? item.medicine?.selling_price || '' : '', selected: true,
     })));
@@ -122,7 +127,7 @@ const EmergencyBundleModal = ({bundle, onClose}: Props) => {
     if (orders.some(order => order.key === key || (order.type === category && order.name.trim().toLowerCase() === name.trim().toLowerCase()))) {
       Alert.alert('Order already added', 'This order is already in the cart.'); return;
     }
-    setOrders(current => [...current, {key, type: category, name, nursingCategory: category === 'NURSING' ? nursingCategory.trim() : '', notes: notes.trim(), priority, bundleDefault: '', dose: dose.trim(), route: routes.find(option => option.id === route)?.label || '', frequency: frequencies.find(option => option.id === frequency)?.label || '', quantity: category === 'MEDICATION' ? quantity.trim() : '', price: category === 'MEDICATION' && item?.selling_price != null ? String(item.selling_price) : '', selected: true}]);
+    setOrders(current => [...current, {key, type: category, name, code: item?.test_code || item?.item_code, catalogId: item?.id, nursingCategory: category === 'NURSING' ? nursingCategory.trim() : '', notes: notes.trim(), priority, bundleDefault: '', dose: dose.trim(), route: routes.find(option => option.id === route)?.label || '', frequency: frequencies.find(option => option.id === frequency)?.label || '', quantity: category === 'MEDICATION' ? quantity.trim() : '', price: category === 'MEDICATION' && item?.selling_price != null ? String(item.selling_price) : '', selected: true}]);
     setSignature(''); setItemId(''); setNursingName(''); setNursingCategory(''); setNotes(''); setDose(''); setRoute(''); setFrequency(''); setQuantity(''); setTab('active');
   };
 
@@ -131,19 +136,59 @@ const EmergencyBundleModal = ({bundle, onClose}: Props) => {
     setSignature('');
   };
 
+  const handleSubmitOrders = async () => {
+    if (submittingRef.current) return;
+    if (!bundle || !referralId || !accessToken || !user?.primary_entity_id || !user.employee_id || !doctorName) {
+      Alert.alert('Unable to submit', 'Please check the referral and your session.'); return;
+    }
+    if (!signature || !selectedOrders.length) {
+      Alert.alert('Required fields', 'Select at least one order and add your signature.'); return;
+    }
+    if (selectedOrders.some(order => order.type !== 'NURSING' && !order.catalogId)) {
+      Alert.alert('Order details missing', 'A selected order is missing its catalog ID. Please remove it and add it from the catalog.'); return;
+    }
+    if (selectedOrders.some(order => order.type === 'MEDICATION' && (!order.quantity.trim() || !Number.isFinite(Number(order.quantity)) || Number(order.quantity) <= 0))) {
+      Alert.alert('Quantity required', 'Enter a valid dispensing quantity for each selected medication.'); return;
+    }
+    const payload = {
+      emergency_referral_id: referralId, bundle_id: bundle.id, clinical_notes: '', ordered_by_id: user.employee_id, ordered_by_name: doctorName,
+      esign: {signature_data: signature, signed_by: user.employee_id, signed_by_name: doctorName, signed_at: new Date().toISOString(), order_type: 'CPOE_ORDER' as const},
+      digital_sign: 'E_SIGN_VERIFIED' as const,
+      items: selectedOrders.map(order => ({
+        item_type: order.type, item_name: order.name, item_code: order.code,
+        ...(order.type === 'DIAGNOSTIC' ? {laboratory_id: order.catalogId} : {}),
+        ...(order.type === 'RADIOLOGY' ? {radiology_id: order.catalogId} : {}),
+        ...(order.type === 'MEDICATION' ? {medicine_id: order.catalogId} : {}),
+        quantity: order.type === 'MEDICATION' ? Number(order.quantity) : order.defaultQuantity ?? 1,
+        unit: order.unit, ...(order.price.trim() && Number.isFinite(Number(order.price)) ? {unit_price: Number(order.price)} : {}),
+        ...(order.route ? {route: order.route} : {}), is_stat: order.priority === 'STAT',
+        instructions: [order.notes, order.dose ? `Dose: ${order.dose}` : '', order.frequency ? `Frequency: ${order.frequency}` : '', order.nursingCategory ? `Category: ${order.nursingCategory}` : '', order.priority === 'URGENT' ? 'Priority: Urgent' : ''].filter(Boolean).join('; '),
+      })),
+    };
+    submittingRef.current = true; setSubmitting(true);
+    try {
+      const response = await submitEmergencyCpoeOrder(accessToken, user.primary_entity_id, payload);
+      onSubmitted();
+      Alert.alert('Orders submitted', response.message);
+    } catch (error) {
+      const message = axios.isAxiosError(error) && typeof error.response?.data?.message === 'string' ? error.response.data.message : 'Unable to submit orders. Please check order history before retrying.';
+      Alert.alert('Submission failed', message);
+    } finally { submittingRef.current = false; setSubmitting(false); }
+  };
+
   return (
-    <Modal visible={!!bundle} animationType="slide" onRequestClose={onClose}>
+    <Modal visible={!!bundle} animationType="slide" onRequestClose={() => {if (!submitting) onClose();}}>
       <SafeAreaView style={styles.screen} edges={['top', 'bottom']}>
       <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
         <View style={styles.header}>
           <View style={styles.headerText}><Text style={styles.title}>{bundle?.name}</Text>{!!bundle?.description && <Text style={styles.subtitle}>{bundle.description}</Text>}</View>
-          <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close bundle"><X size={22} color="#526D85" /></TouchableOpacity>
+          <TouchableOpacity onPress={onClose} disabled={submitting} accessibilityRole="button" accessibilityLabel="Close bundle"><X size={22} color="#526D85" /></TouchableOpacity>
         </View>
-        <View style={styles.tabs}>
+        <View style={styles.tabs} pointerEvents={submitting ? 'none' : 'auto'}>
           <TouchableOpacity style={[styles.tab, tab === 'add' && styles.activeTab]} onPress={() => setTab('add')} accessibilityRole="tab" accessibilityState={{selected: tab === 'add'}}><Text style={[styles.tabText, tab === 'add' && styles.activeTabText]}>Add Orders</Text></TouchableOpacity>
           <TouchableOpacity style={[styles.tab, tab === 'active' && styles.activeTab]} onPress={() => setTab('active')} accessibilityRole="tab" accessibilityState={{selected: tab === 'active'}}><Text style={[styles.tabText, tab === 'active' && styles.activeTabText]}>Active Orders ({selectedOrders.length})</Text></TouchableOpacity>
         </View>
-        <ScrollView style={styles.body} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" nestedScrollEnabled>
+        <ScrollView style={styles.body} contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled" nestedScrollEnabled pointerEvents={submitting ? 'none' : 'auto'}>
           {tab === 'add' ? <>
             <Text style={styles.sectionTitle}>ADD CUSTOM ORDER</Text>
             <View style={styles.categoryRow}>{(['DIAGNOSTIC', 'RADIOLOGY', 'MEDICATION', 'NURSING'] as Category[]).map(type => <TouchableOpacity key={type} onPress={() => setCategory(type)} style={[styles.category, category === type && styles.categorySelected]} accessibilityRole="button" accessibilityState={{selected: category === type}}><Text style={[styles.categoryText, category === type && styles.categorySelectedText]}>{type === 'DIAGNOSTIC' ? 'Laboratory' : type === 'RADIOLOGY' ? 'Radiology' : type === 'MEDICATION' ? 'Medications' : 'Nursing'}</Text></TouchableOpacity>)}</View>
@@ -191,7 +236,7 @@ const EmergencyBundleModal = ({bundle, onClose}: Props) => {
             <TouchableOpacity style={styles.secondaryButton} onPress={() => setShowSignature(true)} disabled={!selectedOrders.length} accessibilityRole="button"><Text style={styles.link}>{signature ? 'Replace signature' : 'Add signature'}</Text></TouchableOpacity>
           </>}
         </ScrollView>
-        <View style={styles.footer}>{tab === 'add' ? <TouchableOpacity style={styles.button} onPress={handleAddOrder} accessibilityRole="button"><Text style={styles.buttonText}>{category === 'NURSING' ? 'Add Nursing Directive' : 'Add to Active Orders'}</Text></TouchableOpacity> : <><TouchableOpacity style={[styles.button, styles.disabledButton]} disabled accessibilityRole="button" accessibilityState={{disabled: true}}><Text style={styles.buttonText}>Sign & Submit Orders ({selectedOrders.length})</Text></TouchableOpacity><Text style={styles.footerNote}>Order submission is unavailable.</Text></>}</View>
+        <View style={styles.footer}>{tab === 'add' ? <TouchableOpacity style={styles.button} onPress={handleAddOrder} disabled={submitting} accessibilityRole="button"><Text style={styles.buttonText}>{category === 'NURSING' ? 'Add Nursing Directive' : 'Add to Active Orders'}</Text></TouchableOpacity> : <TouchableOpacity style={[styles.button, (!signature || !selectedOrders.length || submitting) && styles.disabledButton]} onPress={handleSubmitOrders} disabled={!signature || !selectedOrders.length || submitting} accessibilityRole="button" accessibilityState={{disabled: !signature || !selectedOrders.length || submitting}}><Text style={styles.buttonText}>{submitting ? 'Submitting...' : `Sign & Submit Orders (${selectedOrders.length})`}</Text></TouchableOpacity>}</View>
         <SignatureModal visible={showSignature} doctorName={doctorName || 'Current doctor'} onClose={() => setShowSignature(false)} onSave={setSignature} />
       </KeyboardAvoidingView>
       </SafeAreaView>
