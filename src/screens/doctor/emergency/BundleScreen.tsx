@@ -20,6 +20,7 @@ import axios from 'axios';
 
 import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
 import EmergencyBundleModal from '../../../components/EmergencyBundleModal';
+import CreateBundleModal from '../../../components/CreateBundleModal';
 import type {EmergencyStackParamList} from '../../../navigator/DoctorTabNavigator';
 import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyMedicationOrders, getEmergencyPharmacyStatus} from '../../../network/api';
 import type {AmbulanceMission, EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus} from '../../../network/api';
@@ -31,6 +32,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
   const [bundles, setBundles] = React.useState<EmergencyBundle[]>([]);
   const [selectedBundle, setSelectedBundle] = React.useState<EmergencyBundle | null>(null);
+  const [showCreateBundle, setShowCreateBundle] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [refreshCount, setRefreshCount] = React.useState(0);
@@ -215,6 +217,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
               <Text style={styles.sectionSubtitle}>Medication</Text>
             </View>
           </View>
+          <TouchableOpacity style={styles.createBundleButton} onPress={() => setShowCreateBundle(true)} accessibilityRole="button"><Text style={styles.createBundleText}>+ Create Bundle</Text></TouchableOpacity>
           {loading && <ActivityIndicator color="#145C98" style={styles.notice} />}
           {!!error && <View><Text style={styles.notice}>{error}</Text><TouchableOpacity onPress={() => setRefreshCount(current => current + 1)} accessibilityRole="button"><Text style={styles.retry}>Retry</Text></TouchableOpacity></View>}
           {!loading && !error && bundles.length === 0 && <Text style={styles.notice}>No emergency bundles found.</Text>}
@@ -537,6 +540,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
     </View>
       </ScrollView>
       <EmergencyBundleModal bundle={selectedBundle} referralId={referral.id} onClose={() => setSelectedBundle(null)} onSubmitted={() => {setSelectedBundle(null); setMedicationsRefreshCount(value => value + 1); setPharmacyRefreshCount(value => value + 1); setHistoryRefreshCount(value => value + 1);}} />
+      {showCreateBundle && <CreateBundleModal visible onClose={() => setShowCreateBundle(false)} onCreated={() => {setShowCreateBundle(false); setRefreshCount(value => value + 1);}} />}
     </View>
   );
 };
@@ -560,6 +564,8 @@ const styles = StyleSheet.create({
   sectionIcon: {width: 38, height: 38, borderRadius: 10, backgroundColor: '#EAF3FC', alignItems: 'center', justifyContent: 'center'},
   sectionTitleContainer: {flex: 1},
   sectionTitle: {fontSize: 17, fontWeight: '700', color: '#173B63'},
+  createBundleButton: {alignSelf: 'flex-end', backgroundColor: '#10B981', borderRadius: 8, paddingVertical: 10, paddingHorizontal: 14, marginTop: 12},
+  createBundleText: {color: '#fff', fontWeight: '700', fontSize: 12},
   sectionSubtitle: {fontSize: 12, color: '#71849A', marginTop: 2},
   notice: {fontSize: 12, color: '#71849A', marginTop: 14, marginBottom: 2},
   retry: {fontSize: 13, color: '#126797', fontWeight: '700', marginTop: 8},

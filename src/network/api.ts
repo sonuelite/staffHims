@@ -1168,6 +1168,23 @@ export interface EmergencyBundle {
   items: {id: number; item_type: string; item_name: string | null; item_code: string | null; laboratory_id?: number | null; radiology_id?: number | null; medicine_id?: number | null; default_quantity: number | null; unit: string | null; route: string | null; is_stat: boolean; instructions: string | null; sequence: number; is_active: boolean; is_deleted: boolean; medicine: {selling_price: string | null} | null}[];
 }
 
+export interface CreateEmergencyBundlePayload {
+  name: string;
+  description: string;
+  color: string;
+  items: {item_type: string; item_name: string; item_code?: string; laboratory_id?: number; radiology_id?: number; medicine_id?: number; default_quantity: number; unit?: string; route?: string; is_stat: boolean; instructions?: string; sequence: number}[];
+  targets: {milestone_name: string; target_minutes: number; sequence: number; linked_item_indexes: number[]}[];
+}
+
+export const createEmergencyBundle = async (accessToken: string, entityId: number, payload: CreateEmergencyBundlePayload) => {
+  const response = await axios.post<{success: boolean; message: string}>(
+    `${BASE_URL}/api/v1/cpoe/bundles`, payload,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json', 'Content-Type': 'application/json'}},
+  );
+  if (!response.data.success) throw new Error(response.data.message || 'Unable to create bundle.');
+  return response.data;
+};
+
 export interface SubmitEmergencyCpoeOrderPayload {
   emergency_referral_id: number | string;
   bundle_id: number;
