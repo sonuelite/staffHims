@@ -7,6 +7,7 @@ import type { RootState } from '../store/store';
 
 import LoginScreen from '../screens/auth/signIn/LoginScreen';
 import DoctorTabNavigator from './DoctorTabNavigator';
+import EmergencyTabNavigator from './EmergencyTabNavigator';
 import ConsultScreen from '../screens/doctor/consult/ConsultScreen';
 import PhysicianAssessmentScreen from '../screens/doctor/ward/physicianAssesment/PhysicianAssesmentScreen';
 import { Patient } from '../screens/doctor/ward/WardScreen';
@@ -26,6 +27,7 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 
 const StackNavigator = () => {
   const isLoggedIn = useSelector((state: RootState) => state.auth.isLoggedIn);
+  const roleMasterId = useSelector((state: RootState) => state.auth.user?.role_master_id);
 
   return (
     <NavigationContainer>
@@ -34,7 +36,7 @@ const StackNavigator = () => {
           <>
             <Stack.Screen
               name="DoctorDashboard"
-              component={DoctorTabNavigator}
+              component={roleMasterId === 65 ? EmergencyTabNavigator : DoctorTabNavigator}
             />
             <Stack.Screen name="Cpoe" component={Cpoe} />
             <Stack.Screen name="Discharge" component={Discharge} />

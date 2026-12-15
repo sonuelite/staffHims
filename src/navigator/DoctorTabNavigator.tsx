@@ -31,7 +31,7 @@ export type EmergencyStackParamList = {
 };
 const EmergencyStack = createNativeStackNavigator<EmergencyStackParamList>();
 
-function EmergencyNavigator() {
+export function EmergencyNavigator() {
   return (
     <EmergencyStack.Navigator screenOptions={{headerShown: false}}>
       <EmergencyStack.Screen name="EmergencyPatients" component={EmergencyPatientScreen} />
