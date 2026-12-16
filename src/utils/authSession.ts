@@ -35,9 +35,12 @@ export const getStaffSession = async () => {
 };
 
 export const clearStaffSession = async () => {
-  await AsyncStorage.removeItem(USER_KEY);
+  const results = await Promise.allSettled([
+    AsyncStorage.removeItem(USER_KEY),
+    Keychain.resetGenericPassword({service: TOKEN_SERVICE}),
+  ]);
 
-  await Keychain.resetGenericPassword({
-    service: TOKEN_SERVICE,
-  });
+  if (results.some(result => result.status === 'rejected')) {
+    throw new Error('Unable to clear the saved session');
+  }
 };

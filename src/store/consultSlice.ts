@@ -1,5 +1,6 @@
 import {createSlice, PayloadAction} from '@reduxjs/toolkit';
 import type {QueuePatient} from '../screens/doctor/queue/QueueScreen';
+import {logout} from './authSlice';
 
 interface ConsultState {
   selectedPatient: QueuePatient | null;
@@ -23,6 +24,9 @@ const consultSlice = createSlice({
     clearSelectedPatient: state => {
       state.selectedPatient = null;
     },
+  },
+  extraReducers: builder => {
+    builder.addCase(logout, () => initialState);
   },
 });
 

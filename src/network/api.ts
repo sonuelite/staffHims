@@ -1,6 +1,34 @@
 import axios from 'axios';
 const BASE_URL = 'https://hims-api.zynotechnologies.com';
 
+let authenticatedRequestSource = axios.CancelToken.source();
+let currentAccessToken: string | null = null;
+
+export const startAuthenticatedSession = (accessToken: string) => {
+  authenticatedRequestSource.cancel('Session changed');
+  authenticatedRequestSource = axios.CancelToken.source();
+  currentAccessToken = accessToken;
+};
+
+export const cancelAuthenticatedRequests = () => {
+  currentAccessToken = null;
+  authenticatedRequestSource.cancel('Session ended');
+};
+
+axios.interceptors.request.use(config => {
+  const authorization = config.headers.get('Authorization');
+  if (authorization) {
+    if (currentAccessToken && authorization === `Bearer ${currentAccessToken}`) {
+      config.cancelToken = authenticatedRequestSource.token;
+    } else {
+      const cancelledRequest = axios.CancelToken.source();
+      cancelledRequest.cancel('Session ended');
+      config.cancelToken = cancelledRequest.token;
+    }
+  }
+  return config;
+}, undefined, {synchronous: true});
+
 export interface DischargeSummaryAiContext {
   success: boolean;
   data: {
