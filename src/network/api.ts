@@ -1,4 +1,5 @@
 import axios from 'axios';
+import ReactNativeBlobUtil from 'react-native-blob-util';
 const BASE_URL = 'https://hims-api.zynotechnologies.com';
 
 let authenticatedRequestSource = axios.CancelToken.source();
@@ -1324,6 +1325,7 @@ export interface EmergencyMedicationOrder {
 }
 
 export interface EmergencyOrderItem extends EmergencyMedicationOrder {
+  reference_id: number | null;
   entity_id: number;
   item_type: string;
   is_stat: boolean;
@@ -1333,6 +1335,13 @@ export interface EmergencyOrderItem extends EmergencyMedicationOrder {
   radiology: {test_name: string | null; body_part: string | null} | null;
   laboratory: {test_name: string | null; sample_type: string | null} | null;
 }
+
+export const downloadEmergencyLabReport = (accessToken: string, entityId: number, referenceId: number, path: string) =>
+  ReactNativeBlobUtil.config({path}).fetch(
+    'GET',
+    `${BASE_URL}/api/v1/emergency/lab-report/${referenceId}`,
+    {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/pdf'},
+  );
 
 export const getEmergencyOrderItems = async (
   accessToken: string,
