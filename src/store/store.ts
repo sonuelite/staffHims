@@ -11,7 +11,11 @@ const sessionMiddleware: Middleware = () => next => action => {
   } else if (logout.match(action)) {
     cancelAuthenticatedRequests();
   }
-  return next(action);
+  const result = next(action);
+  if (__DEV__ && setLogin.match(action) && action.payload.user.role_master_id === 65) {
+    console.log('Redux Access Token:', action.payload.accessToken);
+  }
+  return result;
 };
 
 export const store = configureStore({

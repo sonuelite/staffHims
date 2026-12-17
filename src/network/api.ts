@@ -1323,25 +1323,45 @@ export interface EmergencyMedicationOrder {
   status: string | null;
 }
 
-export const getEmergencyMedicationOrders = async (
+export interface EmergencyOrderItem extends EmergencyMedicationOrder {
+  entity_id: number;
+  item_type: string;
+  is_stat: boolean;
+  is_active: boolean;
+  is_deleted: boolean;
+  order: {emergency_referral_id: number | null} | null;
+  radiology: {test_name: string | null; body_part: string | null} | null;
+  laboratory: {test_name: string | null; sample_type: string | null} | null;
+}
+
+export const getEmergencyOrderItems = async (
   accessToken: string,
   entityId: number,
   referralId: number,
+  itemType: 'MEDICATION' | 'RADIOLOGY' | 'DIAGNOSTIC',
   signal?: AbortSignal,
-): Promise<EmergencyMedicationOrder[]> => {
-  const response = await axios.get<{success: boolean; data: EmergencyMedicationOrder[]}>(
-    `${BASE_URL}/api/v1/cpoe/order-items`,
-    {
-      params: {item_type: 'MEDICATION', emergency_referral_id: referralId},
-      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
-      signal,
-    },
-  );
-  console.log('Emergency medication orders response:', response.data);
-  if (!response.data.success || !Array.isArray(response.data.data)) {
-    throw new Error('Invalid medication orders response');
-  }
-  return response.data.data;
+): Promise<EmergencyOrderItem[]> => {
+  const orders: EmergencyOrderItem[] = [];
+  let page = 1;
+  let totalPages = 1;
+  do {
+    const response = await axios.get<{success: boolean; page: number; totalPages: number; data: EmergencyOrderItem[]}>(
+      `${BASE_URL}/api/v1/cpoe/order-items`,
+      {
+        params: {item_type: itemType, emergency_referral_id: referralId, page},
+        headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+        signal,
+      },
+    );
+    const result = response.data;
+    if (!result.success || !Array.isArray(result.data) || result.page !== page || !Number.isInteger(result.totalPages) || result.totalPages < 0) {
+      throw new Error('Invalid order items response');
+    }
+    orders.push(...result.data.filter(item => item.entity_id === entityId && item.order?.emergency_referral_id === referralId && item.item_type === itemType && item.is_active && !item.is_deleted));
+    totalPages = result.totalPages;
+    page += 1;
+  } while (page <= totalPages);
+  return orders;
 };
 
 export interface EmergencyPharmacyItem {

@@ -19,10 +19,12 @@ import {useSelector} from 'react-redux';
 import axios from 'axios';
 
 import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
+import DiagnosticTab from './DiagnosticTab';
+import LabRequisitionTab from './LabRequisitionTab';
 import EmergencyBundleModal from '../../../components/EmergencyBundleModal';
 import CreateBundleModal from '../../../components/CreateBundleModal';
 import type {EmergencyStackParamList} from '../../../navigator/DoctorTabNavigator';
-import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyMedicationOrders, getEmergencyPharmacyStatus} from '../../../network/api';
+import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyOrderItems, getEmergencyPharmacyStatus} from '../../../network/api';
 import type {AmbulanceMission, EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus} from '../../../network/api';
 import type {RootState} from '../../../store/store';
 
@@ -30,6 +32,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const {referral} = route.params;
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const [selectedTab, setSelectedTab] = React.useState<'medication' | 'diagnostics' | 'lab'>('medication');
   const [bundles, setBundles] = React.useState<EmergencyBundle[]>([]);
   const [selectedBundle, setSelectedBundle] = React.useState<EmergencyBundle | null>(null);
   const [showCreateBundle, setShowCreateBundle] = React.useState(false);
@@ -120,7 +123,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
       setMedicationsLoading(true);
       setMedicationsError('');
       try {
-        const orders = await getEmergencyMedicationOrders(accessToken, entityId, referral.id, controller.signal);
+        const orders = await getEmergencyOrderItems(accessToken, entityId, referral.id, 'MEDICATION', controller.signal);
         if (!controller.signal.aborted) setMedicationOrders(orders);
       } catch {
         if (!controller.signal.aborted) setMedicationsError('Unable to load medication orders. Please try again.');
@@ -208,8 +211,23 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
           {/* <Text style={styles.unavailable}>Vitals and allergy information unavailable</Text> */}
         </View>
 
-        {/* Emergency bundle selection */}
+        {/* Order tabs */}
         <View style={styles.section}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.tabBar}>
+            <TouchableOpacity style={[styles.tab, selectedTab === 'medication' && styles.selectedTab]} onPress={() => setSelectedTab('medication')} accessibilityRole="tab" accessibilityState={{selected: selectedTab === 'medication'}}>
+              <Text style={[styles.tabText, selectedTab === 'medication' && styles.selectedTabText]}>Medication</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.tab, selectedTab === 'diagnostics' && styles.selectedTab]} onPress={() => setSelectedTab('diagnostics')} accessibilityRole="tab" accessibilityState={{selected: selectedTab === 'diagnostics'}}>
+              <Text style={[styles.tabText, selectedTab === 'diagnostics' && styles.selectedTabText]}>Diagnostics</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={[styles.tab, selectedTab === 'lab' && styles.selectedTab]} onPress={() => setSelectedTab('lab')} accessibilityRole="tab" accessibilityState={{selected: selectedTab === 'lab'}}>
+              <Text style={[styles.tabText, selectedTab === 'lab' && styles.selectedTabText]}>Lab requisition</Text>
+            </TouchableOpacity>
+          </ScrollView>
+          {selectedTab === 'diagnostics' && <DiagnosticTab referralId={referral.id} />}
+          {selectedTab === 'lab' && <LabRequisitionTab referralId={referral.id} />}
+          {selectedTab === 'medication' && <>
+          {/* Emergency bundle selection */}
           <View style={styles.sectionHeader}>
             <View style={styles.sectionIcon}><ClipboardList size={20} color="#1769AA" /></View>
             <View style={styles.sectionTitleContainer}>
@@ -265,7 +283,9 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
               ))}
             </>}
           </View>
+          </>}
         </View>
+        {selectedTab === 'medication' && <>
         {/* Transmitted orders for the selected referral */}
         <View style={styles.section}>
           <View style={styles.sectionHeader}>
@@ -538,6 +558,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
         </View>}
       </>}
     </View>
+        </>}
       </ScrollView>
       <EmergencyBundleModal bundle={selectedBundle} referralId={referral.id} onClose={() => setSelectedBundle(null)} onSubmitted={() => {setSelectedBundle(null); setMedicationsRefreshCount(value => value + 1); setPharmacyRefreshCount(value => value + 1); setHistoryRefreshCount(value => value + 1);}} />
       {showCreateBundle && <CreateBundleModal visible onClose={() => setShowCreateBundle(false)} onCreated={() => {setShowCreateBundle(false); setRefreshCount(value => value + 1);}} />}
@@ -560,6 +581,11 @@ const styles = StyleSheet.create({
   referralText: {fontSize: 12, color: '#526D85', marginTop: 10},
   unavailable: {fontSize: 12, color: '#71849A', marginTop: 12},
   section: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#DFE8F1', marginTop: 16, padding: 16},
+  tabBar: {flexDirection: 'row', gap: 8, marginBottom: 16},
+  tab: {paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, backgroundColor: '#F2F6FA'},
+  selectedTab: {backgroundColor: '#1769AA'},
+  tabText: {fontSize: 12, fontWeight: '700', color: '#526D85'},
+  selectedTabText: {color: '#fff'},
   sectionHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   sectionIcon: {width: 38, height: 38, borderRadius: 10, backgroundColor: '#EAF3FC', alignItems: 'center', justifyContent: 'center'},
   sectionTitleContainer: {flex: 1},
