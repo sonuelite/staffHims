@@ -1343,6 +1343,13 @@ export const downloadEmergencyLabReport = (accessToken: string, entityId: number
     {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/pdf'},
   );
 
+export const downloadEmergencyRadiologyReport = (accessToken: string, entityId: number, referenceId: number, path: string) =>
+  ReactNativeBlobUtil.config({path}).fetch(
+    'GET',
+    `${BASE_URL}/api/v1/emergency/radiology-report/${referenceId}`,
+    {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/pdf'},
+  );
+
 export const getEmergencyOrderItems = async (
   accessToken: string,
   entityId: number,
