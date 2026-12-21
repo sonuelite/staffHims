@@ -1276,6 +1276,36 @@ export const getEmergencyBundles = async (
   return response.data.data;
 };
 
+export interface ActiveAmbulanceMission {
+  id: number;
+  name: string | null;
+  age: number | null;
+  gender: string | null;
+  triage: string | null;
+  nature: string | null;
+  location: string | null;
+  complaint: string | null;
+  paramedic: string | null;
+  eta_remaining_minutes: number | null;
+  procedures_count: number | null;
+  unit: {name: string | null; type: string | null} | null;
+  bay: {name: string | null} | null;
+  latest_vitals: {hr: number | null; sbp: number | null; dbp: number | null; spo2: number | null; rr: number | null; pain: number | null; gcs: number | null; rhythm: string | null} | null;
+}
+
+export const getActiveAmbulanceMissions = async (
+  accessToken: string, entityId: number, signal?: AbortSignal,
+): Promise<ActiveAmbulanceMission[]> => {
+  const response = await axios.get<{success: boolean; data: ActiveAmbulanceMission[]}>(
+    `${BASE_URL}/api/v1/ambulance/missions`,
+    {params: {status: 'active', page: 1, limit: 100}, headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid active ambulance missions response');
+  }
+  return response.data.data;
+};
+
 export interface AmbulanceMission {
   referral_id: number;
   triage: string | null;

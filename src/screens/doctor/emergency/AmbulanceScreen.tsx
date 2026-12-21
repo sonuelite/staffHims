@@ -1,9 +1,44 @@
-﻿import React from 'react';
-import {ScrollView, StyleSheet, Text, View} from 'react-native';
+﻿import React, {useEffect, useState} from 'react';
+import {ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {useSelector} from 'react-redux';
 import {Activity, Ambulance, BedDouble, HeartPulse, MapPin, UserRound} from 'lucide-react-native';
 import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
+import {getActiveAmbulanceMissions} from '../../../network/api';
+import type {ActiveAmbulanceMission} from '../../../network/api';
+import type {RootState} from '../../../store/store';
 
 const AmbulanceScreen = () => {
+  const accessToken = useSelector((state: RootState) => state.auth.accessToken);
+  const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const [missions, setMissions] = useState<ActiveAmbulanceMission[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [refreshCount, setRefreshCount] = useState(0);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setMissions([]);
+    const fetchActiveMissions = async () => {
+      if (!accessToken || !entityId) {
+        setError('Unable to load ambulances. Please check your session.');
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      setError('');
+      try {
+        const result = await getActiveAmbulanceMissions(accessToken, entityId, controller.signal);
+        if (!controller.signal.aborted) setMissions(result);
+      } catch {
+        if (!controller.signal.aborted) setError('Unable to load ambulances. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    fetchActiveMissions();
+    return () => controller.abort();
+  }, [accessToken, entityId, refreshCount]);
+
   return (
     <View style={styles.screen}>
       <DoctorHeader />
@@ -20,71 +55,79 @@ const AmbulanceScreen = () => {
         <View style={styles.sectionHeader}>
           <Ambulance size={20} color="#E11D48" />
           <Text style={styles.sectionTitle}>Inbound Ambulances</Text>
-          <Text style={styles.sampleBadge}>Sample</Text>
+          <TouchableOpacity onPress={() => setRefreshCount(count => count + 1)}>
+            <Text style={styles.refreshText}>Refresh</Text>
+          </TouchableOpacity>
         </View>
-        <Text style={styles.sampleNotice}>Example data for layout preview</Text>
+        {loading && <ActivityIndicator style={styles.status} color="#173B63" />}
+        {!!error && <Text style={styles.status}>{error}</Text>}
+        {!loading && !error && missions.length === 0 && <Text style={styles.status}>No active ambulances.</Text>}
 
-        {/* Example inbound patient card */}
-        <View style={styles.card}>
-          <View style={styles.cardHeader}>
-            <View style={styles.cardHeading}>
-              <Text style={styles.ambulanceName}>LifeLine-7 (ALS)</Text>
-              <View style={styles.badgeRow}>
-                <Text style={styles.alsBadge}>ALS · Advanced Life Support</Text>
-                <Text style={styles.triageBadge}>YELLOW · Level 3: Urgent</Text>
+        {/* Active inbound missions */}
+        {!loading && !error && missions.map(mission => {
+          const vitals = mission.latest_vitals;
+          const vitalValues = [
+            {label: 'HR (bpm)', value: vitals?.hr != null ? String(vitals.hr) : '?'},
+            {label: 'BP (mmHg)', value: vitals?.sbp != null && vitals?.dbp != null ? String(vitals.sbp) + '/' + vitals.dbp : '?'},
+            {label: 'SpO?', value: vitals?.spo2 != null ? String(vitals.spo2) + '%' : '?'},
+            {label: 'RR (/min)', value: vitals?.rr != null ? String(vitals.rr) : '?'},
+            {label: 'Pain', value: vitals?.pain != null ? String(vitals.pain) + '/10' : '?'},
+            {label: 'GCS', value: vitals?.gcs != null ? String(vitals.gcs) + '/15' : '?'},
+          ];
+          return (
+            <View key={mission.id} style={styles.card}>
+              <View style={styles.cardHeader}>
+                <View style={styles.cardHeading}>
+                  <Text style={styles.ambulanceName}>{mission.unit?.name || 'Ambulance unavailable'}{mission.unit?.type ? ' (' + mission.unit.type + ')' : ''}</Text>
+                  <View style={styles.badgeRow}>
+                    {!!mission.unit?.type && <Text style={styles.alsBadge}>{mission.unit.type}</Text>}
+                    {!!mission.triage && <Text style={styles.triageBadge}>{mission.triage}</Text>}
+                  </View>
+                </View>
+                <View style={styles.etaBox}>
+                  <Text style={styles.etaLabel}>ETA</Text>
+                  <Text style={styles.etaValue}>{mission.eta_remaining_minutes != null ? mission.eta_remaining_minutes + ' min' : '?'}</Text>
+                </View>
+              </View>
+              <View style={styles.incidentRow}>
+                <MapPin size={15} color="#71849A" />
+                <Text style={styles.incidentText}>Incident: {mission.location || 'Not available'}</Text>
+              </View>
+              <View style={styles.patientPanel}>
+                <Text style={styles.patientName}>{mission.name || 'Patient name unavailable'}</Text>
+                <Text style={styles.patientDetails}>{[mission.age != null ? mission.age + ' years' : null, mission.gender].filter(Boolean).join(' ? ') || 'Details unavailable'}</Text>
+                {!!mission.nature && <Text style={styles.condition}>{mission.nature}</Text>}
+                {!!mission.complaint && <Text style={styles.description}>{mission.complaint}</Text>}
+                <View style={styles.bayRow}>
+                  <BedDouble size={15} color="#E11D48" />
+                  <Text style={styles.bayText}>Assigned bay: {mission.bay?.name || 'Not assigned'}</Text>
+                </View>
+              </View>
+              {/* Latest recorded vitals */}
+              <View style={styles.telemetryHeader}>
+                <HeartPulse size={17} color="#E11D48" />
+                <Text style={styles.telemetryTitle}>Bedside Telemetry</Text>
+              </View>
+              <Text style={styles.rhythm}>ECG: {vitals?.rhythm || 'Not available'}</Text>
+              <View style={styles.vitalsGrid}>
+                {vitalValues.map(vital => (
+                  <View key={vital.label} style={styles.vitalCard}>
+                    <Text style={styles.vitalLabel}>{vital.label}</Text>
+                    <Text style={styles.vitalValue}>{vital.value}</Text>
+                  </View>
+                ))}
+              </View>
+              <View style={styles.interventions}>
+                <Activity size={16} color="#526D85" />
+                <Text style={styles.interventionsText}>Recent interventions: {mission.procedures_count ?? '?'}</Text>
+              </View>
+              <View style={styles.paramedicRow}>
+                <UserRound size={16} color="#71849A" />
+                <Text style={styles.paramedicText}>Paramedic: <Text style={styles.paramedicName}>{mission.paramedic || 'Not available'}</Text></Text>
               </View>
             </View>
-            <View style={styles.etaBox}>
-              <Text style={styles.etaLabel}>ETA</Text>
-              <Text style={styles.etaValue}>&lt;1 min</Text>
-            </View>
-          </View>
-          <View style={styles.incidentRow}>
-            <MapPin size={15} color="#71849A" />
-            <Text style={styles.incidentText}>Incident: Green Park Apartments, Block C</Text>
-          </View>
-
-          <View style={styles.patientPanel}>
-            <Text style={styles.patientName}>Demo Arjun Mehta</Text>
-            <Text style={styles.patientDetails}>67 years · Male</Text>
-            <Text style={styles.condition}>Syncope</Text>
-            <Text style={styles.description}>Brief fainting episode, now conscious and oriented</Text>
-            <View style={styles.bayRow}>
-              <BedDouble size={15} color="#E11D48" />
-              <Text style={styles.bayText}>Assigned bay: Resuscitation Bay 2</Text>
-            </View>
-          </View>
-
-          {/* Example transit vitals */}
-          <View style={styles.telemetryHeader}>
-            <HeartPulse size={17} color="#E11D48" />
-            <Text style={styles.telemetryTitle}>Bedside Telemetry</Text>
-          </View>
-          <Text style={styles.rhythm}>ECG: Sinus rhythm</Text>
-          <View style={styles.vitalsGrid}>
-            {[
-              {label: 'HR (bpm)', value: '76'},
-              {label: 'BP (mmHg)', value: '132/84'},
-              {label: 'SpO₂', value: '98%'},
-              {label: 'RR (/min)', value: '16'},
-              {label: 'Pain', value: '0/10'},
-              {label: 'GCS', value: '15/15'},
-            ].map(vital => (
-              <View key={vital.label} style={styles.vitalCard}>
-                <Text style={styles.vitalLabel}>{vital.label}</Text>
-                <Text style={styles.vitalValue}>{vital.value}</Text>
-              </View>
-            ))}
-          </View>
-          <View style={styles.interventions}>
-            <Activity size={16} color="#526D85" />
-            <Text style={styles.interventionsText}>Recent interventions: 0</Text>
-          </View>
-          <View style={styles.paramedicRow}>
-            <UserRound size={16} color="#71849A" />
-            <Text style={styles.paramedicText}>Paramedic: <Text style={styles.paramedicName}>Priya Nair, NRP</Text></Text>
-          </View>
-        </View>
+          );
+        })}
       </ScrollView>
     </View>
   );
@@ -102,9 +145,9 @@ const styles = StyleSheet.create({
   subtitle: {fontSize: 12, color: '#D9E8F5', marginTop: 4},
   sectionHeader: {flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 22},
   sectionTitle: {flex: 1, fontSize: 16, fontWeight: '700', color: '#173B63'},
-  sampleBadge: {fontSize: 11, fontWeight: '700', color: '#876000', backgroundColor: '#FFF3CD', paddingHorizontal: 9, paddingVertical: 5, borderRadius: 6, overflow: 'hidden'},
-  sampleNotice: {fontSize: 12, color: '#71849A', marginTop: 6, marginBottom: 12},
-  card: {backgroundColor: '#fff', borderWidth: 1, borderColor: '#DFE8F1', borderTopWidth: 3, borderTopColor: '#F59E0B', borderRadius: 12, padding: 15},
+  refreshText: {fontSize: 12, fontWeight: '700', color: '#173B63'},
+  status: {marginTop: 16, color: '#526D85'},
+  card: {backgroundColor: '#fff', borderWidth: 1, borderColor: '#DFE8F1', borderTopWidth: 3, borderTopColor: '#F59E0B', borderRadius: 12, padding: 15, marginTop: 12},
   cardHeader: {flexDirection: 'row', alignItems: 'flex-start', gap: 10},
   cardHeading: {flex: 1},
   ambulanceName: {fontSize: 16, fontWeight: '700', color: '#173B63'},
