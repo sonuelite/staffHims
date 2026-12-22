@@ -1479,6 +1479,106 @@ export const getEmergencyCpoeOrders = async (
   return response.data.data;
 };
 
+export interface AdmissionBed {
+  bed_id: number;
+  bed_number: string;
+  room_code: string | null;
+  daily_rate: string | number | null;
+  bed_status: string;
+  status: string;
+  is_deleated: string;
+  entity_id: number;
+  ward_id: number;
+  bed_type_id: number;
+}
+
+export const getAdmissionBeds = async (
+  accessToken: string, entityId: number, wardId: number, bedTypeId: number, signal?: AbortSignal,
+): Promise<AdmissionBed[]> => {
+  const response = await axios.get<{success: boolean; data: AdmissionBed[]}>(
+    `${BASE_URL}/api/v1/ipd-admission/beds`,
+    {params: {ward_id: wardId, bed_type_id: bedTypeId}, headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid beds response');
+  }
+  return response.data.data;
+};
+
+export interface AdmissionBedType {
+  bed_type_id: number;
+  bed_type_name: string;
+  entity_id: number;
+  status: string;
+  is_deleated: string;
+}
+
+export const getAdmissionBedTypes = async (
+  accessToken: string, entityId: number, signal?: AbortSignal,
+): Promise<AdmissionBedType[]> => {
+  const response = await axios.get<{success: boolean; data: AdmissionBedType[]}>(
+    `${BASE_URL}/api/v1/ipd-admission/bed-types`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid bed types response');
+  }
+  return response.data.data;
+};
+
+export interface AdmissionWard {
+  ward_id: number;
+  ward_name: string | null;
+  name?: string | null;
+  ward_code: string | null;
+  entity_id: number;
+  status: string;
+  is_deleated: string;
+}
+
+export const getAdmissionWards = async (
+  accessToken: string, entityId: number, signal?: AbortSignal,
+): Promise<AdmissionWard[]> => {
+  const response = await axios.get<{success: boolean; data: AdmissionWard[]}>(
+    `${BASE_URL}/api/v1/ipd-admission/wards`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  console.log('Wards API response:', response.data);
+  if (!response.data.success || !Array.isArray(response.data.data)) {
+    throw new Error('Invalid wards response');
+  }
+  return response.data.data;
+};
+
+export interface EmergencyReferralVital {
+  id: number;
+  entity_id: number;
+  emergency_referral_id: number;
+  bp_systolic: number | null;
+  bp_diastolic: number | null;
+  heart_rate: number | null;
+  respiratory_rate: number | null;
+  temperature: string | number | null;
+  spo2: number | null;
+  spo2_on: string | null;
+  recorded_at: string | null;
+  is_active: boolean;
+  is_deleted: boolean;
+}
+
+export const getEmergencyReferralVitals = async (
+  accessToken: string, entityId: number, referralId: number, signal?: AbortSignal,
+): Promise<EmergencyReferralVital[]> => {
+  const response = await axios.get<{success: boolean; data: EmergencyReferralVital[]}>(
+    `${BASE_URL}/api/v1/emergency-referrals/${referralId}/vitals`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  if (!response.data.success || !Array.isArray(response.data.data) || response.data.data.some(vital => vital.emergency_referral_id !== referralId || vital.entity_id !== entityId)) {
+    throw new Error('Invalid emergency referral vitals response');
+  }
+  return response.data.data;
+};
+
 export const getEmergencyReferrals = async (
   accessToken: string,
   entityId: number,

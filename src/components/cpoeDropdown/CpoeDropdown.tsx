@@ -13,7 +13,7 @@ import {ChevronDown} from 'lucide-react-native';
 type Props = {
   label: string;
   placeholder: string;
-  options: {id: string; label: string}[];
+  options: {id: string; label: string; disabled?: boolean}[];
   value: string;
   onSelect: (id: string) => void;
   open: boolean;
@@ -120,7 +120,10 @@ const CpoeDropdown = ({
             {filteredOptions.map(item => (
               <TouchableOpacity
                 key={item.id}
-                style={styles.option}
+                style={[styles.option, item.disabled && styles.disabled]}
+                disabled={item.disabled}
+                accessibilityRole="button"
+                accessibilityState={{disabled: !!item.disabled}}
                 onPress={() =>
                   handleSelectOption(item.id)
                 }>

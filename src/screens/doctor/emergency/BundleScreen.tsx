@@ -21,11 +21,12 @@ import axios from 'axios';
 import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
 import DiagnosticTab from './DiagnosticTab';
 import LabRequisitionTab from './LabRequisitionTab';
+import TransferPatientModal from './TransferPatientModal';
 import EmergencyBundleModal from '../../../components/EmergencyBundleModal';
 import CreateBundleModal from '../../../components/CreateBundleModal';
 import type {EmergencyStackParamList} from '../../../navigator/DoctorTabNavigator';
-import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyOrderItems, getEmergencyPharmacyStatus} from '../../../network/api';
-import type {AmbulanceMission, EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus} from '../../../network/api';
+import {getAmbulanceMissionByReferral, getEmergencyBundles, getEmergencyCpoeOrders, getEmergencyOrderItems, getEmergencyPharmacyStatus, getEmergencyReferralVitals} from '../../../network/api';
+import type {AmbulanceMission, EmergencyBundle, EmergencyCpoeOrder, EmergencyMedicationOrder, EmergencyPharmacyStatus, EmergencyReferralVital} from '../../../network/api';
 import type {RootState} from '../../../store/store';
 
 const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStackParamList, 'Bundle'>) => {
@@ -36,6 +37,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const [bundles, setBundles] = React.useState<EmergencyBundle[]>([]);
   const [selectedBundle, setSelectedBundle] = React.useState<EmergencyBundle | null>(null);
   const [showCreateBundle, setShowCreateBundle] = React.useState(false);
+  const [showTransferPatient, setShowTransferPatient] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [refreshCount, setRefreshCount] = React.useState(0);
@@ -51,12 +53,42 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const [historyLoading, setHistoryLoading] = React.useState(true);
   const [historyError, setHistoryError] = React.useState('');
   const [historyRefreshCount, setHistoryRefreshCount] = React.useState(0);
+  const [latestVital, setLatestVital] = React.useState<EmergencyReferralVital | null>(null);
+  const [vitalsLoading, setVitalsLoading] = React.useState(true);
+  const [vitalsError, setVitalsError] = React.useState('');
+  const [vitalsRefreshCount, setVitalsRefreshCount] = React.useState(0);
 
   const [mission, setMission] = React.useState<AmbulanceMission | null>(null);
   const [ambulanceLoading, setAmbulanceLoading] = React.useState(true);
   const [ambulanceError, setAmbulanceError] = React.useState('');
   const [ambulanceRefreshCount, setAmbulanceRefreshCount] = React.useState(0);
 
+
+  React.useEffect(() => {
+    const controller = new AbortController();
+    const fetchReferralVitals = async () => {
+      setLatestVital(null);
+      if (!accessToken || !entityId || !referral.id) {
+        setVitalsError('Unable to load vitals. Please check the referral and your session.');
+        setVitalsLoading(false);
+        return;
+      }
+      setVitalsLoading(true);
+      setVitalsError('');
+      try {
+        const records = await getEmergencyReferralVitals(accessToken, entityId, referral.id, controller.signal);
+        const activeRecords = records.filter(record => record.is_active && !record.is_deleted && record.recorded_at && !Number.isNaN(Date.parse(record.recorded_at)));
+        activeRecords.sort((a, b) => Date.parse(b.recorded_at!) - Date.parse(a.recorded_at!));
+        if (!controller.signal.aborted) setLatestVital(activeRecords[0] ?? null);
+      } catch {
+        if (!controller.signal.aborted) setVitalsError('Unable to load vitals. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setVitalsLoading(false);
+      }
+    };
+    fetchReferralVitals();
+    return () => controller.abort();
+  }, [accessToken, entityId, referral.id, vitalsRefreshCount]);
 
   React.useEffect(() => {
     const controller = new AbortController();
@@ -198,6 +230,10 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
           <Text style={styles.backText}>Back to referrals</Text>
         </TouchableOpacity>
 
+        <TouchableOpacity style={styles.transferButton} onPress={() => setShowTransferPatient(true)} accessibilityRole="button">
+          <Text style={styles.transferButtonText}>Transfer Patient</Text>
+        </TouchableOpacity>
+
         {/* Selected referral details */}
         <View style={styles.patientCard}>
           <Text style={styles.patientName}>{referral.patient_name || 'Patient name unavailable'}</Text>
@@ -208,7 +244,38 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
           </View>
           <Text style={styles.referralText}>Referral: {referral.referral_no}</Text>
           <Text style={styles.referralText}>Status: {referral.status || 'Not available'}</Text>
-          {/* <Text style={styles.unavailable}>Vitals and allergy information unavailable</Text> */}
+        </View>
+
+        {/* Emergency referral vitals */}
+        <View style={styles.section}>
+          <View style={styles.vitalsSummaryHeader}>
+            <HeartPulse size={19} color="#3478EA" />
+            <Text style={styles.vitalsSummaryTitle}>Vitals</Text>
+            <TouchableOpacity onPress={() => setVitalsRefreshCount(count => count + 1)} disabled={vitalsLoading} accessibilityRole="button" accessibilityLabel="Refresh vitals" accessibilityState={{disabled: vitalsLoading}}>
+              <Text style={styles.vitalsRefresh}>Refresh</Text>
+            </TouchableOpacity>
+          </View>
+          {vitalsLoading && <ActivityIndicator color="#145C98" style={styles.notice} />}
+          {!!vitalsError && <Text style={styles.vitalsSummaryNotice}>{vitalsError}</Text>}
+          {!vitalsLoading && !vitalsError && !latestVital && <Text style={styles.vitalsSummaryNotice}>No vitals recorded for this referral.</Text>}
+          {!vitalsLoading && !vitalsError && latestVital && latestVital.emergency_referral_id === referral.id && latestVital.entity_id === entityId && <>
+          <Text style={styles.vitalsSummaryNotice}>Last recorded {formatOrderDate(latestVital.recorded_at)}</Text>
+          <View style={styles.vitalsSummaryGrid}>
+            {[
+              {label: 'BP', value: latestVital.bp_systolic != null && latestVital.bp_diastolic != null ? `${latestVital.bp_systolic}/${latestVital.bp_diastolic}` : '—', unit: 'mmHg', color: '#F87171'},
+              {label: 'HR', value: latestVital.heart_rate ?? '—', unit: 'bpm', color: '#EC4899'},
+              {label: 'RR', value: latestVital.respiratory_rate ?? '—', unit: '/min', color: '#38BDF8'},
+              {label: 'TEMP', value: latestVital.temperature ?? '—', unit: '°C', color: '#F59E0B'},
+              {label: 'SPO2', value: latestVital.spo2 ?? '—', unit: '%', color: '#10B981'},
+            ].map(vital => (
+              <View key={vital.label} style={[styles.vitalsSummaryItem, {borderBottomColor: vital.color}]}>
+                <Text style={styles.vitalsSummaryLabel}>{vital.label}</Text>
+                <Text style={styles.vitalsSummaryValue}>{vital.value} <Text style={styles.vitalsSummaryUnit}>{vital.unit}</Text></Text>
+              </View>
+            ))}
+          </View>
+          {!!latestVital.spo2_on && <Text style={styles.vitalsSummaryNotice}>SpO₂ on: {latestVital.spo2_on}</Text>}
+          </>}
         </View>
 
         {/* Order tabs */}
@@ -561,6 +628,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
         </>}
       </ScrollView>
       <EmergencyBundleModal bundle={selectedBundle} referralId={referral.id} onClose={() => setSelectedBundle(null)} onSubmitted={() => {setSelectedBundle(null); setMedicationsRefreshCount(value => value + 1); setPharmacyRefreshCount(value => value + 1); setHistoryRefreshCount(value => value + 1);}} />
+      {showTransferPatient && <TransferPatientModal referral={referral} onClose={() => setShowTransferPatient(false)} />}
       {showCreateBundle && <CreateBundleModal visible onClose={() => setShowCreateBundle(false)} onCreated={() => {setShowCreateBundle(false); setRefreshCount(value => value + 1);}} />}
     </View>
   );
@@ -573,14 +641,24 @@ const styles = StyleSheet.create({
   content: {padding: 16, paddingBottom: 28},
   backButton: {alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 9, paddingHorizontal: 14, paddingVertical: 11},
   backText: {color: '#21476B', fontWeight: '700', fontSize: 13},
+  transferButton: {alignSelf: 'flex-end', backgroundColor: '#2563EB', borderRadius: 9, paddingHorizontal: 16, paddingVertical: 11, marginTop: 10},
+  transferButtonText: {color: '#fff', fontWeight: '700', fontSize: 13},
   patientCard: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#DFE8F1', borderLeftWidth: 4, borderLeftColor: '#F05A45', padding: 16, marginTop: 14},
   patientName: {fontSize: 20, fontWeight: '700', color: '#173B63'},
   patientDetails: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12},
   detailBadge: {backgroundColor: '#EEF4FA', color: '#31516D', borderRadius: 14, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, fontWeight: '600'},
   triageBadge: {backgroundColor: '#FEE7E7', color: '#C93535', borderRadius: 14, overflow: 'hidden', paddingHorizontal: 10, paddingVertical: 7, fontSize: 12, fontWeight: '700'},
   referralText: {fontSize: 12, color: '#526D85', marginTop: 10},
-  unavailable: {fontSize: 12, color: '#71849A', marginTop: 12},
   section: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#DFE8F1', marginTop: 16, padding: 16},
+  vitalsSummaryHeader: {flexDirection: 'row', alignItems: 'center', gap: 8},
+  vitalsSummaryTitle: {flex: 1, fontSize: 16, fontWeight: '700', color: '#173B63'},
+  vitalsRefresh: {fontSize: 12, fontWeight: '700', color: '#1769AA'},
+  vitalsSummaryNotice: {fontSize: 12, color: '#71849A', marginTop: 6},
+  vitalsSummaryGrid: {flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12},
+  vitalsSummaryItem: {flexGrow: 1, flexBasis: '30%', alignItems: 'center', borderWidth: 1, borderColor: '#DFE8F1', borderBottomWidth: 3, borderRadius: 8, padding: 10},
+  vitalsSummaryLabel: {fontSize: 10, fontWeight: '700', color: '#71849A'},
+  vitalsSummaryValue: {fontSize: 15, fontWeight: '700', color: '#173B63', marginTop: 5},
+  vitalsSummaryUnit: {fontSize: 10, fontWeight: '400', color: '#71849A'},
   tabBar: {flexDirection: 'row', gap: 8, marginBottom: 16},
   tab: {paddingHorizontal: 16, paddingVertical: 10, borderRadius: 20, backgroundColor: '#F2F6FA'},
   selectedTab: {backgroundColor: '#1769AA'},
