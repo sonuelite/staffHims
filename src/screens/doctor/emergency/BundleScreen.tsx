@@ -22,6 +22,7 @@ import DoctorHeader from '../../../components/doctorHeader/DoctorHeader';
 import DiagnosticTab from './DiagnosticTab';
 import LabRequisitionTab from './LabRequisitionTab';
 import TransferPatientModal from './TransferPatientModal';
+import DischargePatientModal from './DischargePatientModal';
 import EmergencyBundleModal from '../../../components/EmergencyBundleModal';
 import CreateBundleModal from '../../../components/CreateBundleModal';
 import type {EmergencyStackParamList} from '../../../navigator/DoctorTabNavigator';
@@ -38,6 +39,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const [selectedBundle, setSelectedBundle] = React.useState<EmergencyBundle | null>(null);
   const [showCreateBundle, setShowCreateBundle] = React.useState(false);
   const [showTransferPatient, setShowTransferPatient] = React.useState(false);
+  const [showDischargePatient, setShowDischargePatient] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [refreshCount, setRefreshCount] = React.useState(0);
@@ -230,9 +232,14 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
           <Text style={styles.backText}>Back to referrals</Text>
         </TouchableOpacity>
 
-        <TouchableOpacity style={styles.transferButton} onPress={() => setShowTransferPatient(true)} accessibilityRole="button">
-          <Text style={styles.transferButtonText}>Transfer Patient</Text>
-        </TouchableOpacity>
+        <View style={styles.patientActions}>
+          <TouchableOpacity style={styles.transferButton} onPress={() => setShowTransferPatient(true)} accessibilityRole="button">
+            <Text style={styles.transferButtonText}>Transfer</Text>
+          </TouchableOpacity>
+          <TouchableOpacity style={styles.dischargeButton} onPress={() => setShowDischargePatient(true)} accessibilityRole="button">
+            <Text style={styles.transferButtonText}>Discharge</Text>
+          </TouchableOpacity>
+        </View>
 
         {/* Selected referral details */}
         <View style={styles.patientCard}>
@@ -629,6 +636,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
       </ScrollView>
       <EmergencyBundleModal bundle={selectedBundle} referralId={referral.id} onClose={() => setSelectedBundle(null)} onSubmitted={() => {setSelectedBundle(null); setMedicationsRefreshCount(value => value + 1); setPharmacyRefreshCount(value => value + 1); setHistoryRefreshCount(value => value + 1);}} />
       {showTransferPatient && <TransferPatientModal referral={referral} onClose={() => setShowTransferPatient(false)} />}
+      {showDischargePatient && <DischargePatientModal referral={referral} onClose={() => setShowDischargePatient(false)} />}
       {showCreateBundle && <CreateBundleModal visible onClose={() => setShowCreateBundle(false)} onCreated={() => {setShowCreateBundle(false); setRefreshCount(value => value + 1);}} />}
     </View>
   );
@@ -641,7 +649,9 @@ const styles = StyleSheet.create({
   content: {padding: 16, paddingBottom: 28},
   backButton: {alignSelf: 'flex-start', flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#fff', borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 9, paddingHorizontal: 14, paddingVertical: 11},
   backText: {color: '#21476B', fontWeight: '700', fontSize: 13},
-  transferButton: {alignSelf: 'flex-end', backgroundColor: '#2563EB', borderRadius: 9, paddingHorizontal: 16, paddingVertical: 11, marginTop: 10},
+  patientActions: {flexDirection: 'row', justifyContent: 'flex-end', gap: 10, marginTop: 10},
+  transferButton: {backgroundColor: '#2563EB', borderRadius: 9, paddingHorizontal: 16, paddingVertical: 11},
+  dischargeButton: {backgroundColor: '#059669', borderRadius: 9, paddingHorizontal: 16, paddingVertical: 11},
   transferButtonText: {color: '#fff', fontWeight: '700', fontSize: 13},
   patientCard: {backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: '#DFE8F1', borderLeftWidth: 4, borderLeftColor: '#F05A45', padding: 16, marginTop: 14},
   patientName: {fontSize: 20, fontWeight: '700', color: '#173B63'},
