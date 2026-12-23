@@ -1,9 +1,12 @@
-import React, {useState} from 'react';
-import {KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import React, {useEffect, useState} from 'react';
+import {ActivityIndicator, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {ClipboardCheck, LogOut, X} from 'lucide-react-native';
+import {useSelector} from 'react-redux';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CpoeDropdown from '../../../components/cpoeDropdown/CpoeDropdown';
-import type {EmergencyReferral} from '../../../network/api';
+import {getEmergencyReferralById} from '../../../network/api';
+import type {EmergencyReferral, EmergencyReferralDetailsResponse} from '../../../network/api';
+import type {RootState} from '../../../store/store';
 
 interface Props {
   referral: EmergencyReferral;
@@ -11,9 +14,43 @@ interface Props {
 }
 
 const DischargePatientModal = ({referral, onClose}: Props) => {
+  const accessToken = useSelector((state: RootState) => state.auth.accessToken);
+  const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const [referralDetails, setReferralDetails] = useState<EmergencyReferralDetailsResponse | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [refreshCount, setRefreshCount] = useState(0);
   const [dischargeType, setDischargeType] = useState('home');
   const [dischargeTypeOpen, setDischargeTypeOpen] = useState(false);
   const [dischargeNote, setDischargeNote] = useState('');
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const fetchReferralDetails = async () => {
+      setReferralDetails(null);
+      setLoading(true);
+      setError('');
+      try {
+        if (!accessToken || !entityId) throw new Error('Session unavailable');
+        const result = await getEmergencyReferralById(accessToken, entityId, referral.id, controller.signal);
+        if (!controller.signal.aborted) setReferralDetails(result);
+      } catch {
+        if (!controller.signal.aborted) setError('Unable to load referral details. Please try again.');
+      } finally {
+        if (!controller.signal.aborted) setLoading(false);
+      }
+    };
+    fetchReferralDetails();
+    return () => controller.abort();
+  }, [accessToken, entityId, referral.id, refreshCount]);
+
+  const details = referralDetails?.data.id === referral.id && referralDetails.data.entity_id === entityId ? referralDetails : null;
+  const formatDate = (value: string | null | undefined, includeTime = false) => {
+    if (!value) return 'Not available';
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return 'Not available';
+    return includeTime ? date.toLocaleString() : date.toLocaleDateString();
+  };
 
   return (
     <Modal visible transparent animationType="slide" onRequestClose={onClose}>
@@ -31,6 +68,8 @@ const DischargePatientModal = ({referral, onClose}: Props) => {
             <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
               {/* Patient identification */}
               <View style={styles.patientNotice}><Text style={styles.patientNoticeText}>UHID: {referral.uhid || 'Not available'}</Text></View>
+              {loading && <ActivityIndicator color="#059669" style={styles.loading} />}
+              {!!error && <View><Text style={styles.notice}>{error}</Text><TouchableOpacity onPress={() => setRefreshCount(count => count + 1)} accessibilityRole="button"><Text style={styles.retry}>Retry</Text></TouchableOpacity></View>}
               {/* Discharge details */}
               <View style={styles.card}>
                 <View style={styles.cardHeader}>
@@ -42,11 +81,11 @@ const DischargePatientModal = ({referral, onClose}: Props) => {
                   <Text style={styles.status}>Not available</Text>
                 </View>
                 <View style={styles.details}>
-                  <View style={styles.detail}><Text style={styles.label}>ADMITTED ON</Text><Text style={styles.value}>Not available</Text></View>
-                  <View style={styles.detail}><Text style={styles.label}>INITIATED BY</Text><Text style={styles.value}>Not available</Text></View>
-                  <View style={styles.detail}><Text style={styles.label}>INITIATED AT</Text><Text style={styles.value}>Not available</Text></View>
+                  <View style={styles.detail}><Text style={styles.label}>ADMITTED ON</Text><Text style={styles.value}>{formatDate(details?.data.createdAt)}</Text><Text style={styles.source}>Referral creation date</Text></View>
+                  <View style={styles.detail}><Text style={styles.label}>INITIATED BY</Text><Text style={styles.value}>{details?.data.admitting_consultant_name || 'Not available'}</Text><Text style={styles.source}>Admitting consultant</Text></View>
+                  <View style={styles.detail}><Text style={styles.label}>INITIATED AT</Text><Text style={styles.value}>{formatDate(details?.server_time, true)}</Text><Text style={styles.source}>Server time when loaded</Text></View>
                   <View style={styles.detail}>
-                    <CpoeDropdown label="DISCHARGE TYPE" placeholder="Select discharge type" options={[{id: 'home', label: 'Home'}]} value={dischargeType} onSelect={id => {setDischargeType(id); setDischargeTypeOpen(false);}} open={dischargeTypeOpen} onToggle={() => setDischargeTypeOpen(open => !open)} searchable={false} />
+                    <CpoeDropdown label="DISCHARGE TYPE" placeholder="Select discharge type" options={[{id: 'home', label: 'Home'}, {id: 'lama', label: 'LAMA (Left Against Medical Advice)'}, {id: 'referred_outside', label: 'Referred Outside'}, {id: 'expired', label: 'Expired'}]} value={dischargeType} onSelect={id => {setDischargeType(id); setDischargeTypeOpen(false);}} open={dischargeTypeOpen} onToggle={() => setDischargeTypeOpen(open => !open)} searchable={false} />
                   </View>
                 </View>
                 <Text style={styles.noteLabel}>ER Discharge Note <Text style={styles.required}>*</Text></Text>
@@ -79,6 +118,8 @@ const styles = StyleSheet.create({
   body: {padding: 16},
   patientNotice: {backgroundColor: '#ECFDF3', borderLeftWidth: 3, borderLeftColor: '#22A45D', borderRadius: 6, padding: 12},
   patientNoticeText: {color: '#286846', fontSize: 12, fontWeight: '600'},
+  loading: {marginTop: 12},
+  retry: {color: '#1769AA', fontSize: 12, fontWeight: '700', marginTop: 8},
   card: {borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 10, padding: 14, marginTop: 16},
   cardHeader: {flexDirection: 'row', alignItems: 'center', gap: 10},
   cardIcon: {backgroundColor: '#EAF3FC', borderRadius: 9, padding: 9},
@@ -89,6 +130,7 @@ const styles = StyleSheet.create({
   detail: {width: '48%', flexGrow: 1},
   label: {color: '#526D85', fontSize: 11, fontWeight: '700', marginTop: 14},
   value: {color: '#173B63', fontSize: 13, marginTop: 8},
+  source: {color: '#71849A', fontSize: 11, marginTop: 4},
   noteLabel: {color: '#173B63', fontSize: 13, fontWeight: '700', marginTop: 18, marginBottom: 7},
   required: {color: '#DE3030'},
   note: {borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 7, color: '#173B63', paddingHorizontal: 10, paddingVertical: 9, fontSize: 13, minHeight: 100},

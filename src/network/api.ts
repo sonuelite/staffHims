@@ -1579,6 +1579,25 @@ export const getEmergencyReferralVitals = async (
   return response.data.data;
 };
 
+export interface EmergencyReferralDetailsResponse {
+  success: boolean;
+  data: EmergencyReferral & {entity_id: number};
+  server_time: string | null;
+}
+
+export const getEmergencyReferralById = async (
+  accessToken: string, entityId: number, referralId: number, signal?: AbortSignal,
+): Promise<EmergencyReferralDetailsResponse> => {
+  const response = await axios.get<EmergencyReferralDetailsResponse>(
+    `${BASE_URL}/api/v1/emergency-referrals/${referralId}`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  if (!response.data.success || !response.data.data || response.data.data.id !== referralId || response.data.data.entity_id !== entityId) {
+    throw new Error('Invalid emergency referral response');
+  }
+  return response.data;
+};
+
 export const getEmergencyReferrals = async (
   accessToken: string,
   entityId: number,
