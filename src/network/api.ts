@@ -1585,6 +1585,24 @@ export interface EmergencyReferralDetailsResponse {
   server_time: string | null;
 }
 
+export interface EmergencyDischargePayload {
+  discharge_type: string;
+  discharge_note: string;
+  discharged_by_name: string;
+}
+
+export const dischargeEmergencyReferral = async (
+  accessToken: string, entityId: number, referralId: number, payload: EmergencyDischargePayload,
+): Promise<{success: boolean; message: string}> => {
+  const response = await axios.post<{success: boolean; message: string}>(
+    `${BASE_URL}/api/v1/emergency-referrals/${referralId}/discharge`,
+    payload,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}},
+  );
+  if (!response.data.success) throw new Error(response.data.message || 'Unable to discharge patient');
+  return response.data;
+};
+
 export const getEmergencyReferralById = async (
   accessToken: string, entityId: number, referralId: number, signal?: AbortSignal,
 ): Promise<EmergencyReferralDetailsResponse> => {
