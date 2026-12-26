@@ -39,6 +39,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
   const [selectedBundle, setSelectedBundle] = React.useState<EmergencyBundle | null>(null);
   const [showCreateBundle, setShowCreateBundle] = React.useState(false);
   const [showTransferPatient, setShowTransferPatient] = React.useState(false);
+  const [transferred, setTransferred] = React.useState(false);
   const [showDischargePatient, setShowDischargePatient] = React.useState(false);
   const [discharged, setDischarged] = React.useState(false);
   const [loading, setLoading] = React.useState(true);
@@ -234,7 +235,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
         </TouchableOpacity>
 
         <View style={styles.patientActions}>
-          <TouchableOpacity style={styles.transferButton} onPress={() => setShowTransferPatient(true)} accessibilityRole="button">
+          <TouchableOpacity style={styles.transferButton} onPress={() => setShowTransferPatient(true)} disabled={transferred} accessibilityRole="button" accessibilityState={{disabled: transferred}}>
             <Text style={styles.transferButtonText}>Transfer</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.dischargeButton} onPress={() => setShowDischargePatient(true)} disabled={discharged} accessibilityRole="button" accessibilityState={{disabled: discharged}}>
@@ -636,7 +637,7 @@ const BundleScreen = ({navigation, route}: NativeStackScreenProps<EmergencyStack
         </>}
       </ScrollView>
       <EmergencyBundleModal bundle={selectedBundle} referralId={referral.id} onClose={() => setSelectedBundle(null)} onSubmitted={() => {setSelectedBundle(null); setMedicationsRefreshCount(value => value + 1); setPharmacyRefreshCount(value => value + 1); setHistoryRefreshCount(value => value + 1);}} />
-      {showTransferPatient && <TransferPatientModal referral={referral} onClose={() => setShowTransferPatient(false)} />}
+      {showTransferPatient && <TransferPatientModal referral={referral} onClose={() => setShowTransferPatient(false)} onTransferred={() => {setTransferred(true); setShowTransferPatient(false);}} />}
       {showDischargePatient && <DischargePatientModal referral={referral} onClose={() => setShowDischargePatient(false)} onDischarged={() => {setDischarged(true); setShowDischargePatient(false);}} />}
       {showCreateBundle && <CreateBundleModal visible onClose={() => setShowCreateBundle(false)} onCreated={() => {setShowCreateBundle(false); setRefreshCount(value => value + 1);}} />}
     </View>

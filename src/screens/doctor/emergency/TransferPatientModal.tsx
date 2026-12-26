@@ -1,11 +1,12 @@
-import React, {useEffect, useMemo, useState} from 'react';
-import {KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import React, {useEffect, useMemo, useRef, useState} from 'react';
+import {Alert, KeyboardAvoidingView, Modal, Platform, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import axios from 'axios';
 import {ArrowLeftRight, BedDouble, BriefcaseMedical, HeartPulse, X} from 'lucide-react-native';
 import {useSelector} from 'react-redux';
 import {SafeAreaView} from 'react-native-safe-area-context';
 import CpoeDropdown from '../../../components/cpoeDropdown/CpoeDropdown';
-import {getAdmissionBeds, getAdmissionBedTypes, getAdmissionWards} from '../../../network/api';
-import type {AdmissionBed, AdmissionBedType, AdmissionWard, EmergencyReferral} from '../../../network/api';
+import {getAdmissionBeds, getAdmissionBedTypes, getAdmissionWards, transferEmergencyReferral} from '../../../network/api';
+import type {AdmissionBed, AdmissionBedType, AdmissionWard, EmergencyReferral, EmergencyTransferPayload} from '../../../network/api';
 import type {RootState} from '../../../store/store';
 
 type TransferDestination = 'IPD' | 'ICU' | 'OT';
@@ -13,9 +14,10 @@ type TransferDestination = 'IPD' | 'ICU' | 'OT';
 interface Props {
   referral: EmergencyReferral;
   onClose: () => void;
+  onTransferred: () => void;
 }
 
-const TransferPatientModal = ({referral, onClose}: Props) => {
+const TransferPatientModal = ({referral, onClose, onTransferred}: Props) => {
   const user = useSelector((state: RootState) => state.auth.user);
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const entityId = user?.primary_entity_id;
@@ -41,6 +43,8 @@ const TransferPatientModal = ({referral, onClose}: Props) => {
   const [bedsLoading, setBedsLoading] = useState(false);
   const [bedsError, setBedsError] = useState('');
   const [bedsRefreshCount, setBedsRefreshCount] = useState(0);
+  const [submitting, setSubmitting] = useState(false);
+  const submittingRef = useRef(false);
 
   const filteredWards = useMemo(() => {
     if (destination === 'OT') return [];
@@ -168,8 +172,55 @@ const TransferPatientModal = ({referral, onClose}: Props) => {
     setDestination(nextDestination);
   };
 
+  const handleTransferPatient = async () => {
+    if (submittingRef.current) return;
+    if (!accessToken || !entityId || !referral.id) {
+      Alert.alert('Unable to transfer', 'Referral details or your session are unavailable.');
+      return;
+    }
+    if (!staffName.trim() || !medicalReason.trim()) {
+      Alert.alert('Required fields', 'Enter the staff name and medical reason.');
+      return;
+    }
+    const ward = filteredWards.find(item => String(item.ward_id) === selectedWard);
+    const bedType = bedTypes.find(item => String(item.bed_type_id) === selectedBedType);
+    const bed = beds.find(item => String(item.bed_id) === selectedBed && item.bed_status === 'AVAILABLE' && String(item.ward_id) === selectedWard && String(item.bed_type_id) === selectedBedType);
+    if (destination !== 'OT' && (!ward || !bedType || !bed)) {
+      Alert.alert('Required fields', 'Select a ward, bed type and available bed.');
+      return;
+    }
+    const payload: EmergencyTransferPayload = {
+      destination,
+      transfer_to: destination,
+      destination_ward_id: destination === 'OT' ? null : ward!.ward_id,
+      destination_ward_name: destination === 'OT' ? null : (ward!.ward_name || ward!.name || ''),
+      bed_type_id: destination === 'OT' ? null : bedType!.bed_type_id,
+      bed_id: destination === 'OT' ? null : bed!.bed_id,
+      bed_number: destination === 'OT' ? null : bed!.bed_number,
+      ipd_admission_id: null,
+      transferred_by_name: staffName.trim(),
+      medical_reason: medicalReason.trim(),
+      remarks: staffId.trim() ? `Staff ID: ${staffId.trim()}` : '',
+    };
+    submittingRef.current = true;
+    setSubmitting(true);
+    try {
+      const result = await transferEmergencyReferral(accessToken, entityId, referral.id, payload);
+      onTransferred();
+      Alert.alert('Transfer successful', result?.message || 'Patient transferred successfully.');
+    } catch (requestError) {
+      const message = axios.isAxiosError<{message?: string}>(requestError)
+        ? requestError.response?.data?.message
+        : requestError instanceof Error ? requestError.message : undefined;
+      Alert.alert('Unable to transfer', message || 'Please check the patient status before trying again.');
+    } finally {
+      submittingRef.current = false;
+      setSubmitting(false);
+    }
+  };
+
   return (
-    <Modal visible transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible transparent animationType="slide" onRequestClose={() => {if (!submitting) onClose();}}>
       <SafeAreaView style={styles.overlay}>
         <KeyboardAvoidingView style={styles.keyboard} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
           <View style={styles.modal}>
@@ -179,7 +230,7 @@ const TransferPatientModal = ({referral, onClose}: Props) => {
                 <Text style={styles.title}>Transfer Patient</Text>
                 <Text style={styles.subtitle}>{referral.patient_name || 'Patient name unavailable'} · {referral.uhid || 'UHID unavailable'}</Text>
               </View>
-              <TouchableOpacity onPress={onClose} accessibilityRole="button" accessibilityLabel="Close transfer patient modal"><X size={22} color="#fff" /></TouchableOpacity>
+              <TouchableOpacity onPress={onClose} disabled={submitting} accessibilityRole="button" accessibilityLabel="Close transfer patient modal"><X size={22} color="#fff" /></TouchableOpacity>
             </View>
             <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
               <View style={styles.patientNotice}><Text style={styles.patientNoticeText}>UHID: {referral.uhid || 'Not available'}</Text></View>
@@ -213,7 +264,6 @@ const TransferPatientModal = ({referral, onClose}: Props) => {
               </>}
               {destination === 'ICU' && <Text style={styles.info}>Transfer type: Intensive Care Unit (ICU)</Text>}
               {destination === 'OT' && <Text style={styles.info}>A bed is not selected for transfer to the operation theatre.</Text>}
-              <Text style={styles.notice}>Transfer submission is unavailable until the required API is connected.</Text>
               {/* Transfer details */}
               <View style={styles.fields}>
                 <View style={styles.field}><Text style={styles.label}>STAFF NAME</Text><TextInput style={styles.input} value={staffName} onChangeText={setStaffName} placeholder="Staff name" placeholderTextColor="#94A3B8" /></View>
@@ -223,8 +273,8 @@ const TransferPatientModal = ({referral, onClose}: Props) => {
               <TextInput style={[styles.input, styles.reason]} value={medicalReason} onChangeText={setMedicalReason} multiline textAlignVertical="top" placeholder="Enter the medical reason for transfer" placeholderTextColor="#94A3B8" />
             </ScrollView>
             <View style={styles.footer}>
-              <TouchableOpacity style={styles.cancel} onPress={onClose} accessibilityRole="button"><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity>
-              <TouchableOpacity style={styles.submitDisabled} disabled accessibilityRole="button" accessibilityState={{disabled: true}}><Text style={styles.submitText}>Transfer to {destination}</Text></TouchableOpacity>
+              <TouchableOpacity style={styles.cancel} onPress={onClose} disabled={submitting} accessibilityRole="button"><Text style={styles.cancelText}>Cancel</Text></TouchableOpacity>
+              <TouchableOpacity style={[styles.submit, submitting && styles.submitDisabled]} onPress={handleTransferPatient} disabled={submitting} accessibilityRole="button" accessibilityState={{disabled: submitting}}><Text style={styles.submitText}>{submitting ? 'Transferring...' : `Transfer to ${destination}`}</Text></TouchableOpacity>
             </View>
           </View>
         </KeyboardAvoidingView>
@@ -265,6 +315,7 @@ const styles = StyleSheet.create({
   footer: {flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 14, borderTopWidth: 1, borderTopColor: '#DFE8F1'},
   cancel: {borderWidth: 1, borderColor: '#DFE8F1', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11},
   cancelText: {color: '#31516D', fontWeight: '700', fontSize: 12},
-  submitDisabled: {backgroundColor: '#E2E8F0', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11},
-  submitText: {color: '#94A3B8', fontWeight: '700', fontSize: 12},
+  submit: {backgroundColor: '#1769AA', borderRadius: 8, paddingHorizontal: 18, paddingVertical: 11},
+  submitDisabled: {opacity: 0.6},
+  submitText: {color: '#fff', fontWeight: '700', fontSize: 12},
 });

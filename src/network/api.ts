@@ -1585,6 +1585,32 @@ export interface EmergencyReferralDetailsResponse {
   server_time: string | null;
 }
 
+export interface EmergencyTransferPayload {
+  destination: 'IPD' | 'ICU' | 'OT';
+  transfer_to: 'IPD' | 'ICU' | 'OT';
+  destination_ward_id: number | null;
+  destination_ward_name: string | null;
+  bed_type_id: number | null;
+  bed_id: number | null;
+  bed_number: string | null;
+  ipd_admission_id: number | null;
+  transferred_by_name: string;
+  medical_reason: string;
+  remarks: string;
+}
+
+export const transferEmergencyReferral = async (
+  accessToken: string, entityId: number, referralId: number, payload: EmergencyTransferPayload,
+): Promise<{success?: boolean; message?: string}> => {
+  const response = await axios.post<{success?: boolean; message?: string}>(
+    `${BASE_URL}/api/v1/emergency-referrals/${referralId}/transfer`,
+    payload,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}},
+  );
+  if (response.data?.success === false) throw new Error(response.data.message || 'Unable to transfer patient');
+  return response.data;
+};
+
 export interface EmergencyDischargePayload {
   discharge_type: string;
   discharge_note: string;
