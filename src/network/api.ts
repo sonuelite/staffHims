@@ -4,6 +4,7 @@ const BASE_URL = 'https://hims-api.zynotechnologies.com';
 
 export interface OtCase {
   preop_id: number;
+  uid: string;
   entity_id: number;
   ipd_no: string | null;
   icu_no: string | null;
@@ -16,6 +17,32 @@ export interface OtCase {
   nurse_attested: number;
   status: string;
 }
+
+export interface OtWorkflowStage {
+  id: number;
+  title: string;
+  saved: boolean;
+  done: boolean;
+  missing_signatures: string[];
+  message: string | null;
+}
+
+export interface OtWorkflowStatus {
+  stages: OtWorkflowStage[];
+  current_stage: number;
+}
+
+export const getOtWorkflowStatus = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; data: OtWorkflowStatus}>(
+    `${BASE_URL}/api/v1/ot/workflow-status/${encodeURIComponent(uid)}`,
+    {
+      params: {page_url: `/master/operation-theatre/ot-case-details/${uid}`},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  return response.data;
+};
 
 export const getOtCaseList = async (accessToken: string, entityId: number, signal?: AbortSignal) => {
   const response = await axios.get<{success: boolean; message: string; data: OtCase[]}>(

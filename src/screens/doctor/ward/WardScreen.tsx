@@ -254,7 +254,7 @@ useFocusEffect(
 );
 
 const renderOtCase: ListRenderItem<OtCase> = ({item}) => (
-  <View style={styles.patientCard}>
+  <TouchableOpacity style={styles.patientCard} onPress={() => navigation.navigate('SignInOt', {otCase: item})} accessibilityRole="button" accessibilityLabel={`Open OT case for ${item.patient_name}`}>
     <View style={styles.patientHeader}>
       <View style={styles.patientInfo}>
         <Text style={styles.patientName}>{item.patient_name}</Text>
@@ -272,7 +272,7 @@ const renderOtCase: ListRenderItem<OtCase> = ({item}) => (
       <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Nurse: </Text>{item.nurse_name || '—'}</Text>
       <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Nurse attestation: </Text>{item.nurse_attested ? 'Completed' : 'Pending'}</Text>
     </View>
-  </View>
+  </TouchableOpacity>
 );
 
 const renderPatient: ListRenderItem<Patient> = ({item}) => {

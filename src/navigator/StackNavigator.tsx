@@ -13,12 +13,15 @@ import PhysicianAssessmentScreen from '../screens/doctor/ward/physicianAssesment
 import { Patient } from '../screens/doctor/ward/WardScreen';
 import Cpoe from '../screens/doctor/ward/cpoe/Cpoe';
 import Discharge from '../screens/doctor/ward/discharge/Discharge';
+import SignInOt from '../screens/doctor/ward/ot/SignInOt';
+import type {OtCase} from '../network/api';
 
 export type RootStackParamList = {
   LoginScreen: undefined;
   DoctorDashboard: undefined;
   Cpoe: {patient: Patient};
   Discharge: {patient: Patient};
+  SignInOt: {otCase: OtCase};
   PhysicianAssessment: {
   patient: Patient;
 };
@@ -40,6 +43,7 @@ const StackNavigator = () => {
             />
             <Stack.Screen name="Cpoe" component={Cpoe} />
             <Stack.Screen name="Discharge" component={Discharge} />
+            <Stack.Screen name="SignInOt" component={SignInOt} />
             {/* <Stack.Screen name="ConsultScreen" component={ConsultScreen} /> */}
                         <Stack.Screen
               name="PhysicianAssessment"
