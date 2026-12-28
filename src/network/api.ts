@@ -2,6 +2,33 @@ import axios from 'axios';
 import ReactNativeBlobUtil from 'react-native-blob-util';
 const BASE_URL = 'https://hims-api.zynotechnologies.com';
 
+export interface OtCase {
+  preop_id: number;
+  entity_id: number;
+  ipd_no: string | null;
+  icu_no: string | null;
+  admission_type: string;
+  surgery_name: string | null;
+  patient_name: string;
+  uhid: string;
+  doctor_name: string | null;
+  nurse_name: string | null;
+  nurse_attested: number;
+  status: string;
+}
+
+export const getOtCaseList = async (accessToken: string, entityId: number, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; message: string; data: OtCase[]}>(
+    `${BASE_URL}/api/v1/ot/preop-assessment-list`,
+    {
+      params: {page_url: '/master/operation-theatre/ot-case-list', page_name: 'ot-case-list'},
+      headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'},
+      signal,
+    },
+  );
+  return response.data;
+};
+
 let authenticatedRequestSource = axios.CancelToken.source();
 let currentAccessToken: string | null = null;
 

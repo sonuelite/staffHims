@@ -26,7 +26,8 @@ import {
 } from '@react-navigation/native';
 
 import type {RootState} from '../../../store/store';
-import {getAdmittedPatientList} from '../../../network/api';
+import {getAdmittedPatientList, getOtCaseList} from '../../../network/api';
+import type {OtCase} from '../../../network/api';
 // const WARDS = ['All Wards', 'Surgical 2', 'Med ICU-A', 'General 3'];
 const WARDS = ['All Wards', 'ICU', 'OT'];
 
@@ -117,6 +118,11 @@ const WardsScreen = () => {
   );
 
   const [selectedWard, setSelectedWard] = useState('All Wards');
+  const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const [otCases, setOtCases] = useState<OtCase[]>([]);
+  const [otLoading, setOtLoading] = useState(false);
+  const [otRefreshing, setOtRefreshing] = useState(false);
+  const [otError, setOtError] = useState('');
 
   const [admittedPatients, setAdmittedPatients] = useState<Patient[]>([]);
 
@@ -147,12 +153,6 @@ const filteredPatients = admittedPatients.filter(patient => {
     return wardName.includes('ICU');
   }
 
-  if (selectedWard === 'OT') {
-    return /\bOT\b|OPERATION THEATRE|OPERATING THEATRE/.test(
-      wardName,
-    );
-  }
-
   return false;
 });
 
@@ -175,10 +175,6 @@ const fetchAdmittedPatients = useCallback(
       }
 
       const response = await getAdmittedPatientList(accessToken);
-      console.log(
-  'Admitted Patient List Response:',
-  JSON.stringify(response, null, 2),
-);
 
       if (response?.success && Array.isArray(response.data)) {
         setAdmittedPatients(response.data);
@@ -207,6 +203,76 @@ useFocusEffect(
   useCallback(() => {
     fetchAdmittedPatients();
   }, [fetchAdmittedPatients]),
+);
+
+const fetchOtCases = useCallback(async (signal?: AbortSignal, isRefresh = false) => {
+  if (!accessToken || !entityId) {
+    setOtCases([]);
+    setOtError('Authentication or hospital information is unavailable.');
+    setOtLoading(false);
+    setOtRefreshing(false);
+    return;
+  }
+  try {
+    setOtError('');
+    if (isRefresh) {
+      setOtRefreshing(true);
+    } else {
+      setOtLoading(true);
+    }
+    const response = await getOtCaseList(accessToken, entityId, signal);
+    if (!signal?.aborted) {
+      if (response.success && Array.isArray(response.data)) {
+        setOtCases(response.data.filter(item => item.entity_id === entityId));
+      } else {
+        setOtCases([]);
+        setOtError(response.message || 'Unable to fetch OT cases.');
+      }
+    }
+  } catch {
+    if (!signal?.aborted) {
+      setOtCases([]);
+      setOtError('Failed to fetch OT cases.');
+    }
+  } finally {
+    if (!signal?.aborted) {
+      setOtLoading(false);
+      setOtRefreshing(false);
+    }
+  }
+}, [accessToken, entityId]);
+
+useFocusEffect(
+  useCallback(() => {
+    if (selectedWard !== 'OT') {
+      return;
+    }
+    const controller = new AbortController();
+    fetchOtCases(controller.signal);
+    return () => controller.abort();
+  }, [fetchOtCases, selectedWard]),
+);
+
+const renderOtCase: ListRenderItem<OtCase> = ({item}) => (
+  <View style={styles.patientCard}>
+    <View style={styles.patientHeader}>
+      <View style={styles.patientInfo}>
+        <Text style={styles.patientName}>{item.patient_name}</Text>
+        <Text style={styles.patientDetails}>{item.admission_type}</Text>
+      </View>
+      <View style={[styles.statusBadge, {backgroundColor: STATUS_COLORS.DEFAULT.background}]}>
+        <Text style={[styles.statusText, {color: STATUS_COLORS.DEFAULT.text}]}>{item.status}</Text>
+      </View>
+    </View>
+    <View style={styles.patientBody}>
+      <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>UHID: </Text>{item.uhid}</Text>
+      <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Admission: </Text>{item.ipd_no || item.icu_no || '—'}</Text>
+      <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Surgery: </Text>{item.surgery_name || '—'}</Text>
+      <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Doctor: </Text>{item.doctor_name || '—'}</Text>
+      <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Nurse: </Text>{item.nurse_name || '—'}</Text>
+      <Text style={styles.diagnosis}><Text style={styles.diagnosisLabel}>Nurse attestation: </Text>{item.nurse_attested ? 'Completed' : 'Pending'}</Text>
+    </View>
+  </View>
 );
 
 const renderPatient: ListRenderItem<Patient> = ({item}) => {
@@ -393,12 +459,37 @@ const renderPatient: ListRenderItem<Patient> = ({item}) => {
         {/* Section Header */}
 <View style={styles.sectionHeader}>
   <Text style={styles.sectionTitle}>
-    Active Inpatients ({filteredPatients.length})
+    {selectedWard === 'OT' ? `OT Cases (${otCases.length})` : `Active Inpatients (${filteredPatients.length})`}
   </Text>
 </View>
 
 {/* Patient List */}
-{loading ? (
+{selectedWard === 'OT' ? (
+  otLoading ? (
+    <View style={styles.emptyContainer}>
+      <ActivityIndicator size="large" color="#104A7D" />
+      <Text style={styles.emptyText}>Loading OT cases...</Text>
+    </View>
+  ) : otError ? (
+    <View style={styles.emptyContainer}>
+      <TriangleAlert size={35} color="#DC2626" />
+      <Text style={styles.emptyText}>{otError}</Text>
+      <TouchableOpacity style={styles.retryButton} onPress={() => fetchOtCases()}>
+        <Text style={styles.retryText}>Try Again</Text>
+      </TouchableOpacity>
+    </View>
+  ) : (
+    <FlatList
+      data={otCases}
+      keyExtractor={item => item.preop_id.toString()}
+      renderItem={renderOtCase}
+      showsVerticalScrollIndicator={false}
+      contentContainerStyle={styles.patientList}
+      refreshControl={<RefreshControl refreshing={otRefreshing} onRefresh={() => fetchOtCases(undefined, true)} colors={['#104A7D']} tintColor="#104A7D" />}
+      ListEmptyComponent={<View style={styles.emptyContainer}><BedDouble size={40} color="#94A3B8" /><Text style={styles.emptyText}>No OT cases</Text></View>}
+    />
+  )
+) : loading ? (
   <View style={styles.emptyContainer}>
     <ActivityIndicator size="large" color="#104A7D" />
 
