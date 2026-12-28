@@ -36,7 +36,7 @@ interface Props {
 const EmergencyBundleModal = ({bundle, referralId, onClose, onSubmitted}: Props) => {
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const user = useSelector((state: RootState) => state.auth.user);
-  const [tab, setTab] = useState<'add' | 'active'>('add');
+  const [tab, setTab] = useState<'add' | 'active'>('active');
   const [category, setCategory] = useState<Category>('DIAGNOSTIC');
   const [orders, setOrders] = useState<Order[]>([]);
   const [catalog, setCatalog] = useState<CatalogItem[]>([]);
@@ -69,7 +69,7 @@ const EmergencyBundleModal = ({bundle, referralId, onClose, onSubmitted}: Props)
       bundleDefault: item.default_quantity != null ? `${item.default_quantity}${item.unit ? ` ${item.unit}` : ''}` : '', dose: '',
       route: item.route || '', frequency: '', quantity: '', price: item.item_type === 'MEDICATION' ? item.medicine?.selling_price || '' : '', selected: true,
     })));
-    setTab('add'); setCategory('DIAGNOSTIC'); setItemId(''); setNursingName(''); setNursingCategory(''); setPriority('STAT'); setNotes(''); setDose(''); setRoute(''); setFrequency(''); setQuantity(''); setSignature(''); setDropdown('');
+    setTab('active'); setCategory('DIAGNOSTIC'); setItemId(''); setNursingName(''); setNursingCategory(''); setPriority('STAT'); setNotes(''); setDose(''); setRoute(''); setFrequency(''); setQuantity(''); setSignature(''); setDropdown('');
   }, [bundle]);
 
   useEffect(() => {
@@ -214,12 +214,12 @@ const EmergencyBundleModal = ({bundle, referralId, onClose, onSubmitted}: Props)
               <Text style={styles.label}>DOSAGE *</Text><TextInput style={styles.input} value={dose} onChangeText={setDose} placeholder="Dose and unit" placeholderTextColor="#94A3B8" />
               <CpoeDropdown label="ROUTE" placeholder="Select route" options={routes} value={route} onSelect={value => {setRoute(value); setDropdown('');}} open={dropdown === 'route'} onToggle={() => setDropdown(dropdown === 'route' ? '' : 'route')} disabled={medicationOptionsLoading || !!medicationOptionsError} required />
               <CpoeDropdown label="FREQUENCY" placeholder="Select frequency" options={frequencies} value={frequency} onSelect={value => {setFrequency(value); setDropdown('');}} open={dropdown === 'frequency'} onToggle={() => setDropdown(dropdown === 'frequency' ? '' : 'frequency')} disabled={medicationOptionsLoading || !!medicationOptionsError} required />
-              <View style={styles.amountRow}><View style={styles.amountField}><Text style={styles.label}>QUANTITY (UNITS) *</Text><TextInput style={styles.input} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" placeholder="Dispensing quantity" placeholderTextColor="#94A3B8" /></View><View style={styles.amountField}><Text style={styles.label}>UNIT PRICE (₹)</Text><TextInput style={styles.input} value={selectedMedicine?.selling_price != null ? String(selectedMedicine.selling_price) : ''} editable={false} placeholder="From medicine master" placeholderTextColor="#94A3B8" /></View></View>
+              <View style={styles.amountRow}><View style={styles.amountField}><Text style={styles.label}>QUANTITY (UNITS) *</Text><TextInput style={styles.input} value={quantity} onChangeText={setQuantity} keyboardType="decimal-pad" placeholder="Dispensing quantity" placeholderTextColor="#94A3B8" /></View><View style={styles.amountField}><Text style={styles.label}>UNIT PRICE (â‚¹)</Text><TextInput style={styles.input} value={selectedMedicine?.selling_price != null ? String(selectedMedicine.selling_price) : ''} editable={false} placeholder="From medicine master" placeholderTextColor="#94A3B8" /></View></View>
             </>}
             <CpoeDropdown label="PRIORITY" placeholder="Select priority" options={[{id: 'STAT', label: 'STAT'}, {id: 'URGENT', label: 'Urgent'}, {id: 'ROUTINE', label: 'Routine'}]} value={priority} onSelect={value => {setPriority(value); setDropdown('');}} open={dropdown === 'priority'} onToggle={() => setDropdown(dropdown === 'priority' ? '' : 'priority')} searchable={false} />
             <Text style={styles.label}>{category === 'NURSING' ? 'NOTES / INSTRUCTIONS' : category === 'MEDICATION' ? 'INSTRUCTIONS' : 'CLINICAL NOTES'}</Text><TextInput style={[styles.input, styles.notes]} value={notes} onChangeText={setNotes} placeholder="Enter clinical notes" placeholderTextColor="#94A3B8" multiline />
           </> : <>
-            <Text style={styles.sectionTitle}>ACTIVE ORDER CART · {selectedOrders.length} SELECTED</Text>
+            <Text style={styles.sectionTitle}>ACTIVE ORDER CART Â· {selectedOrders.length} SELECTED</Text>
             {orders.length === 0 && <Text style={styles.message}>No orders in the cart.</Text>}
             {orders.map(order => {
               const amount = Number(order.quantity) * Number(order.price);
@@ -228,7 +228,7 @@ const EmergencyBundleModal = ({bundle, referralId, onClose, onSubmitted}: Props)
                 <View style={styles.orderHeader}><TouchableOpacity style={[styles.checkbox, order.selected && styles.checked]} onPress={() => updateOrder(order.key, {selected: !order.selected})} accessibilityRole="checkbox" accessibilityLabel={order.name} accessibilityState={{checked: order.selected}}>{order.selected && <Check size={14} color="#fff" />}</TouchableOpacity><View style={styles.orderNameWrap}><Text style={styles.orderName}>{order.name}</Text><Text style={styles.orderType}>{order.type}</Text></View><Text style={styles.priority}>{order.priority}</Text></View>
                 {!!order.nursingCategory && <Text style={styles.orderDetail}>Category: {order.nursingCategory}</Text>}
                 {!!order.notes && <Text style={styles.orderDetail}>{order.notes}</Text>}
-                {order.type === 'MEDICATION' && <>{!!order.bundleDefault && <Text style={styles.orderDetail}>Bundle default quantity: {order.bundleDefault}</Text>}<Text style={styles.orderDetail}>Dose: {order.dose || 'Not specified'} · Route: {order.route || 'Not available'} · Frequency: {order.frequency || 'Not specified'}</Text><View style={styles.amountRow}><View style={styles.amountField}><Text style={styles.label}>DISPENSING QTY</Text><TextInput style={styles.input} value={order.quantity} onChangeText={value => updateOrder(order.key, {quantity: value})} keyboardType="decimal-pad" placeholder="Required" placeholderTextColor="#94A3B8" /></View><View style={styles.amountField}><Text style={styles.label}>UNIT PRICE (₹)</Text><TextInput style={styles.input} value={order.price} editable={false} placeholder="Unavailable" placeholderTextColor="#94A3B8" /></View></View><Text style={styles.orderDetail}>Total: {hasAmount ? `₹${amount.toFixed(2)}` : 'Unavailable'}</Text></>}
+                {order.type === 'MEDICATION' && <>{!!order.bundleDefault && <Text style={styles.orderDetail}>Bundle default quantity: {order.bundleDefault}</Text>}<Text style={styles.orderDetail}>Dose: {order.dose || 'Not specified'} Â· Route: {order.route || 'Not available'} Â· Frequency: {order.frequency || 'Not specified'}</Text><View style={styles.amountRow}><View style={styles.amountField}><Text style={styles.label}>DISPENSING QTY</Text><TextInput style={styles.input} value={order.quantity} onChangeText={value => updateOrder(order.key, {quantity: value})} keyboardType="decimal-pad" placeholder="Required" placeholderTextColor="#94A3B8" /></View><View style={styles.amountField}><Text style={styles.label}>UNIT PRICE (â‚¹)</Text><TextInput style={styles.input} value={order.price} editable={false} placeholder="Unavailable" placeholderTextColor="#94A3B8" /></View></View><Text style={styles.orderDetail}>Total: {hasAmount ? `â‚¹${amount.toFixed(2)}` : 'Unavailable'}</Text></>}
               </View>;
             })}
             <Text style={styles.sectionTitle}>DOCTOR E-SIGNATURE</Text>
