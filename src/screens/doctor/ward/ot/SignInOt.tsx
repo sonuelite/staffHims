@@ -6,8 +6,8 @@ import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtWorkflowStatus} from '../../../../network/api';
-import type {OtWorkflowStatus} from '../../../../network/api';
+import {getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 const SAFETY_CHECKS = [
@@ -27,6 +27,10 @@ const SignInOt = ({navigation, route}: Props) => {
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
   const [retryCount, setRetryCount] = React.useState(0);
+  const [allergies, setAllergies] = React.useState<PatientAllergy[]>([]);
+  const [allergiesLoading, setAllergiesLoading] = React.useState(true);
+  const [allergiesError, setAllergiesError] = React.useState('');
+  const [allergyRetryCount, setAllergyRetryCount] = React.useState(0);
 
   useFocusEffect(React.useCallback(() => {
     const controller = new AbortController();
@@ -56,6 +60,35 @@ const SignInOt = ({navigation, route}: Props) => {
   // Changing retryCount restarts the request after an error.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, entityId, otCase.entity_id, otCase.uid, retryCount]));
+
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchPatientAllergies = async () => {
+      setAllergies([]);
+      setAllergiesError('');
+      if (!accessToken || !entityId || otCase.entity_id !== entityId || !otCase.patient_id || !otCase.ipd_admission_id || otCase.admission_type !== 'IPD') {
+        setAllergiesError('Allergy records are unavailable for this admission. Verify the clinical record.');
+        setAllergiesLoading(false);
+        return;
+      }
+      setAllergiesLoading(true);
+      try {
+        const response = await getPatientAllergies(accessToken, entityId, otCase.patient_id, otCase.ipd_admission_id, controller.signal);
+        if (!response.success || !Array.isArray(response.data) || response.data.some(item => item.entity_id !== entityId || item.patient_id !== otCase.patient_id || item.ipd_admission_id !== otCase.ipd_admission_id)) {
+          throw new Error('Invalid allergy records');
+        }
+        if (!controller.signal.aborted) setAllergies(response.data.filter(item => !item.is_deleted));
+      } catch {
+        if (!controller.signal.aborted) setAllergiesError('Unable to load allergy records. Verify the clinical record.');
+      } finally {
+        if (!controller.signal.aborted) setAllergiesLoading(false);
+      }
+    };
+    fetchPatientAllergies();
+    return () => controller.abort();
+  // Changing allergyRetryCount retries the allergy request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.patient_id, otCase.ipd_admission_id, otCase.admission_type, allergyRetryCount]));
 
   return (
     <View style={styles.container}>
@@ -110,10 +143,27 @@ const SignInOt = ({navigation, route}: Props) => {
           <Text style={styles.value}>{otCase.nurse_name || 'Not available'}</Text>
         </View>
 
-        {/* Allergy information requires a separate clinical record */}
+        {/* Patient allergy information */}
         <View style={styles.alertCard}>
           <View style={styles.sectionHeading}><TriangleAlert size={19} color="#DC3545" /><Text style={styles.alertTitle}>Patient Allergy Information</Text></View>
-          <Text style={styles.body}>Allergy information is unavailable here. Verify the clinical record.</Text>
+          {allergiesLoading ? <ActivityIndicator color="#DC3545" /> : allergiesError ? (
+            <View>
+              <Text style={styles.body}>{allergiesError}</Text>
+              <TouchableOpacity onPress={() => setAllergyRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.allergyRetry}>Try Again</Text></TouchableOpacity>
+            </View>
+          ) : allergies.length === 0 ? (
+            <Text style={styles.body}>No allergy records returned. Verify allergy status in the clinical record.</Text>
+          ) : allergies.map(allergy => (
+            <View key={allergy.allergy_id} style={styles.allergyRow}>
+              <Text style={styles.allergyType}>{allergy.allergy_type || 'Unknown'}</Text>
+              <View style={styles.allergyDetails}>
+                <Text style={styles.allergyName}>{allergy.allergy_name || 'Name unavailable'}</Text>
+                <Text style={styles.helper}>Reaction: {allergy.reaction || 'Not recorded'}</Text>
+                {allergy.severity ? <Text style={styles.helper}>Severity: {allergy.severity}</Text> : null}
+                <Text style={styles.helper}>{allergy.verified ? 'Verified' : 'Not verified'}</Text>
+              </View>
+            </View>
+          ))}
         </View>
         <View style={styles.notice}><Text style={styles.noticeText}>Sign-in details are unavailable. Checklist, nurse assignment and signatures require integration with the OT workflow API.</Text></View>
 
@@ -188,6 +238,11 @@ const styles = StyleSheet.create({
   label: {fontSize: 11, color: '#71849A', marginTop: 8},
   value: {fontSize: 13, color: '#173B60', fontWeight: '600', marginTop: 4},
   alertCard: {backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#F6CBCD', borderLeftWidth: 4, borderLeftColor: '#EF4444', borderRadius: 10, padding: 14, marginBottom: 12},
+  allergyRow: {flexDirection: 'row', alignItems: 'flex-start', gap: 10, borderWidth: 1, borderColor: '#F6CBCD', borderRadius: 8, padding: 10, marginTop: 8},
+  allergyType: {backgroundColor: '#FEE2E2', color: '#DC3545', fontSize: 10, fontWeight: '700', padding: 7, borderRadius: 5, overflow: 'hidden'},
+  allergyDetails: {flex: 1},
+  allergyName: {color: '#173B60', fontSize: 13, fontWeight: '700'},
+  allergyRetry: {color: '#B42332', fontSize: 12, fontWeight: '700', marginTop: 8},
   sectionHeading: {flexDirection: 'row', alignItems: 'center', gap: 8, marginBottom: 8},
   sectionTitle: {flex: 1, color: '#087F9E', fontSize: 14, fontWeight: '700'},
   alertTitle: {flex: 1, color: '#D63242', fontSize: 14, fontWeight: '700'},

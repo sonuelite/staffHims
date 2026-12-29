@@ -6,6 +6,8 @@ export interface OtCase {
   preop_id: number;
   uid: string;
   entity_id: number;
+  patient_id: number;
+  ipd_admission_id: number | null;
   ipd_no: string | null;
   icu_no: string | null;
   admission_type: string;
@@ -17,6 +19,29 @@ export interface OtCase {
   nurse_attested: number;
   status: string;
 }
+
+export interface PatientAllergy {
+  allergy_id: number;
+  entity_id: number;
+  patient_id: number;
+  ipd_admission_id: number;
+  allergy_type: string | null;
+  allergy_name: string | null;
+  reaction: string | null;
+  severity: string | null;
+  verified: boolean;
+  is_deleted: boolean;
+}
+
+export const getPatientAllergies = async (
+  accessToken: string, entityId: number, patientId: number, admissionId: number, signal?: AbortSignal,
+) => {
+  const response = await axios.get<{success: boolean; message: string; data: PatientAllergy[]}>(
+    `${BASE_URL}/api/v1/ipd-cpoe/nurse/allergies/${patientId}/${admissionId}`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  return response.data;
+};
 
 export interface OtWorkflowStage {
   id: number;
