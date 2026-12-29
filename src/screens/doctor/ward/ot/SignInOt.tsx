@@ -1,20 +1,20 @@
 ﻿import React from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {ArrowLeft, CheckCircle2, ClipboardCheck, TriangleAlert, UserRound} from 'lucide-react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
-import type {OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import {getOtSignIn, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtSignIn, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 const SAFETY_CHECKS = [
-  'Identity, Procedure & Consent Confirmed',
-  'Surgical Site Marking Inspected in OT',
-  'Pulse Oximeter Placed & Functioning',
-  'Anesthesia Machine & Medication Check Complete',
+  {key: 'patientIdentity', label: 'Identity, Procedure & Consent Confirmed'},
+  {key: 'siteMarking', label: 'Surgical Site Marking Inspected in OT'},
+  {key: 'pulseOximeter', label: 'Pulse Oximeter Placed & Functioning'},
+  {key: 'anesthesiaMachine', label: 'Anesthesia Machine & Medication Check Complete'},
 ];
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SignInOt'>;
@@ -23,6 +23,10 @@ const SignInOt = ({navigation, route}: Props) => {
   const {otCase} = route.params;
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const [signIn, setSignIn] = React.useState<OtSignIn | null>(null);
+  const [signInLoading, setSignInLoading] = React.useState(true);
+  const [signInError, setSignInError] = React.useState('');
+  const [signInRetryCount, setSignInRetryCount] = React.useState(0);
   const [workflow, setWorkflow] = React.useState<OtWorkflowStatus | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -90,6 +94,41 @@ const SignInOt = ({navigation, route}: Props) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, entityId, otCase.entity_id, otCase.patient_id, otCase.ipd_admission_id, otCase.admission_type, allergyRetryCount]));
 
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchSignIn = async () => {
+      setSignIn(null);
+      setSignInError('');
+      if (!accessToken || !entityId || !otCase.uid || otCase.entity_id !== entityId) {
+        setSignInError('Valid session and OT case information are required.');
+        setSignInLoading(false);
+        return;
+      }
+      setSignInLoading(true);
+      try {
+        const response = await getOtSignIn(accessToken, entityId, otCase.uid, controller.signal);
+        const data = response.data;
+        if (!response.success || (data && (data.entity_id !== entityId || data.uid !== otCase.uid || data.preop_id !== otCase.preop_id || data.patient_id !== otCase.patient_id || data.ipd_admission_id !== otCase.ipd_admission_id || !Array.isArray(data.responses) || data.responses.some(item => item.entity_id !== entityId || item.sign_in_id !== data.sign_in_id)))) {
+          throw new Error('Invalid sign-in details');
+        }
+        if (!controller.signal.aborted) setSignIn(data);
+      } catch {
+        if (!controller.signal.aborted) setSignInError('Unable to load sign-in details.');
+      } finally {
+        if (!controller.signal.aborted) setSignInLoading(false);
+      }
+    };
+    fetchSignIn();
+    return () => controller.abort();
+  // Changing signInRetryCount retries the sign-in request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.preop_id, otCase.patient_id, otCase.ipd_admission_id, signInRetryCount]));
+
+  const getResponseValue = (key: string) => signIn?.responses.find(item => item.field_key === key)?.field_value;
+  const getCheckStatus = (key: string) => {
+    const value = getResponseValue(key);
+    return value === 'true' ? 'Checked' : value === 'false' ? 'Not checked' : 'Unavailable';
+  };
   return (
     <View style={styles.container}>
       <DoctorHeader />
@@ -165,7 +204,9 @@ const SignInOt = ({navigation, route}: Props) => {
             </View>
           ))}
         </View>
-        <View style={styles.notice}><Text style={styles.noticeText}>Sign-in details are unavailable. Checklist, nurse assignment and signatures require integration with the OT workflow API.</Text></View>
+        {signInLoading ? <ActivityIndicator style={styles.workflowStatus} color="#104A7D" /> : signInError ? (
+          <View style={styles.notice}><Text style={styles.noticeText}>{signInError}</Text><TouchableOpacity onPress={() => setSignInRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.backText}>Try Again</Text></TouchableOpacity></View>
+        ) : !signIn ? <View style={styles.notice}><Text style={styles.noticeText}>No sign-in details returned for this case.</Text></View> : null}
 
         <View style={styles.intro}>
           <Text style={styles.introBadge}>STAGE 1 OF 8  ·  OT RECEIVING & INDUCTION BAY</Text>
@@ -178,30 +219,50 @@ const SignInOt = ({navigation, route}: Props) => {
         <View style={styles.card}>
           <View style={styles.sectionHeading}><ClipboardCheck size={19} color="#087FBB" /><Text style={styles.sectionTitle}>Patient Confirmation & Safety Equipment</Text></View>
           {SAFETY_CHECKS.map(check => (
-            <View key={check} style={styles.checkRow}>
-              <View style={styles.checkbox} />
-              <Text style={styles.checkText}>{check}</Text>
-              <Text style={styles.unavailable}>Unavailable</Text>
+            <View key={check.key} style={styles.checkRow}>
+              <View style={[styles.checkbox, getResponseValue(check.key) === 'true' && styles.checkedBox]}>{getResponseValue(check.key) === 'true' ? <Text style={styles.checkMark}>✓</Text> : null}</View>
+              <Text style={styles.checkText}>{check.label}</Text>
+              <Text style={styles.unavailable}>{getCheckStatus(check.key)}</Text>
             </View>
           ))}
         </View>
         <View style={styles.card}>
           <View style={styles.sectionHeading}><TriangleAlert size={19} color="#DC3545" /><Text style={styles.alertTitle}>Critical Clinical Risk Evaluations</Text></View>
-          <View style={styles.riskRow}><Text style={styles.riskText}>Patient Known Allergies Re-Verified</Text><Text style={styles.unavailable}>Unavailable</Text></View>
-          <View style={styles.riskRow}><Text style={styles.riskText}>Difficult Airway / Aspiration Risk?</Text><Text style={styles.unavailable}>Unavailable</Text></View>
-          <View style={styles.riskRow}><Text style={styles.riskText}>Risk of &gt; 500 mL Blood Loss?</Text><Text style={styles.unavailable}>Unavailable</Text></View>
+          <View style={styles.checkRow}>
+            <View style={[styles.checkbox, getResponseValue('allergiesVerified') === 'true' && styles.checkedBox]}>{getResponseValue('allergiesVerified') === 'true' ? <Text style={styles.checkMark}>✓</Text> : null}</View>
+            <Text style={styles.checkText}>Patient Known Allergies Re-Verified</Text>
+            <Text style={styles.unavailable}>{getCheckStatus('allergiesVerified')}</Text>
+          </View>
+          {[
+            {key: 'airwayRisk', label: 'Difficult Airway / Aspiration Risk?'},
+            {key: 'bloodLossRisk', label: 'Risk of > 500 mL Blood Loss?'},
+          ].map(risk => (
+            <View key={risk.key} style={styles.riskRow} accessibilityLabel={`${risk.label} ${getResponseValue(risk.key) === 'yes' ? 'Yes' : getResponseValue(risk.key) === 'no' ? 'No' : 'Unavailable'}`}>
+              <Text style={styles.riskText}>{risk.label}</Text>
+              {['yes', 'no'].map(option => (
+                <View key={option} style={styles.radioOption}>
+                  <View style={[styles.radio, getResponseValue(risk.key) === option && styles.radioSelected]}>
+                    {getResponseValue(risk.key) === option ? <View style={styles.radioDot} /> : null}
+                  </View>
+                  <Text style={styles.radioLabel}>{option === 'yes' ? 'Yes' : 'No'}</Text>
+                </View>
+              ))}
+              {getResponseValue(risk.key) !== 'yes' && getResponseValue(risk.key) !== 'no' ? <Text style={styles.unavailable}>Unavailable</Text> : null}
+            </View>
+          ))}
         </View>
 
         {/* Assignment and signatures */}
         <View style={styles.card}>
           <View style={styles.sectionHeading}><UserRound size={19} color="#087FBB" /><Text style={styles.sectionTitle}>OT Nurse Assignment</Text></View>
           <Text style={styles.label}>Current Shift OT Nurse</Text>
-          <Text style={styles.value}>Assignment unavailable</Text>
+          <Text style={styles.value}>{signIn?.attending_staff || 'Assignment unavailable'}</Text>
+          {signIn?.nurse_id != null ? <Text style={styles.helper}>Nurse ID: {signIn.nurse_id}</Text> : null}
         </View>
         <View style={styles.card}>
           <View style={styles.sectionHeading}><CheckCircle2 size={19} color="#087FBB" /><Text style={styles.sectionTitle}>Sign-In Signatures</Text></View>
-          <View style={styles.signatureBox}><Text style={styles.value}>Doctor E-Signature</Text><Text style={styles.helper}>Signature status unavailable</Text></View>
-          <View style={styles.signatureBox}><Text style={styles.value}>Nurse E-Signature</Text><Text style={styles.helper}>Signature status unavailable</Text></View>
+          <View style={styles.signatureBox}><Text style={styles.value}>Doctor E-Signature</Text>{signIn?.doctor_signature_data ? <Image source={{uri: signIn.doctor_signature_data}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Doctor saved signature" /> : <Text style={styles.helper}>Signature unavailable</Text>}</View>
+          <View style={styles.signatureBox}><Text style={styles.value}>Nurse E-Signature</Text>{signIn?.nurse_signature_data ? <Image source={{uri: signIn.nurse_signature_data}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Nurse saved signature" /> : <Text style={styles.helper}>Signature unavailable</Text>}</View>
           <View style={styles.disabledButton}><Text style={styles.disabledButtonText}>Save Sign-In</Text></View>
         </View>
         <Text style={styles.footer}>Stage 1 / 8</Text>
@@ -255,11 +316,19 @@ const styles = StyleSheet.create({
   introSubtitle: {color: '#D7EAF6', fontSize: 11, lineHeight: 17, marginTop: 5},
   checkRow: {flexDirection: 'row', alignItems: 'center', gap: 9, backgroundColor: '#F6F9FC', borderRadius: 7, padding: 11, marginTop: 8},
   checkbox: {width: 17, height: 17, borderWidth: 1, borderColor: '#A7B6C5', borderRadius: 3},
+  checkedBox: {backgroundColor: '#078BCB', borderColor: '#078BCB', alignItems: 'center', justifyContent: 'center'},
+  checkMark: {color: '#FFFFFF', fontSize: 12, fontWeight: '700'},
   checkText: {flex: 1, color: '#405B75', fontSize: 12, fontWeight: '600'},
   unavailable: {color: '#8495A5', fontSize: 10},
   riskRow: {flexDirection: 'row', alignItems: 'center', gap: 8, backgroundColor: '#FFF8F8', borderRadius: 7, padding: 11, marginTop: 8},
   riskText: {flex: 1, color: '#405B75', fontSize: 12, fontWeight: '600'},
+  radioOption: {flexDirection: 'row', alignItems: 'center', gap: 4},
+  radio: {width: 16, height: 16, borderRadius: 8, borderWidth: 1, borderColor: '#A7B6C5', alignItems: 'center', justifyContent: 'center'},
+  radioSelected: {borderColor: '#078BCB'},
+  radioDot: {width: 8, height: 8, borderRadius: 4, backgroundColor: '#078BCB'},
+  radioLabel: {color: '#405B75', fontSize: 12},
   signatureBox: {borderWidth: 1, borderColor: '#DEE8F2', borderRadius: 8, padding: 12, marginTop: 8},
+  signatureImage: {width: '100%', height: 100, marginTop: 8, backgroundColor: '#FFFFFF'},
   disabledButton: {backgroundColor: '#B9C8D4', borderRadius: 8, padding: 12, alignItems: 'center', marginTop: 14},
   disabledButtonText: {color: '#FFFFFF', fontWeight: '700', fontSize: 12},
   footer: {textAlign: 'center', color: '#71849A', fontWeight: '600', fontSize: 12, marginTop: 4},

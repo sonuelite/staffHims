@@ -43,6 +43,28 @@ export const getPatientAllergies = async (
   return response.data;
 };
 
+export interface OtSignIn {
+  sign_in_id: number;
+  entity_id: number;
+  preop_id: number;
+  patient_id: number;
+  ipd_admission_id: number | null;
+  uid: string;
+  nurse_id: number | null;
+  attending_staff: string | null;
+  doctor_signature_data: string | null;
+  nurse_signature_data: string | null;
+  responses: {entity_id: number; sign_in_id: number; field_key: string; field_value: string | null}[];
+}
+
+export const getOtSignIn = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; data: OtSignIn | null}>(
+    `${BASE_URL}/api/v1/ipd/ot/sign-in/${encodeURIComponent(uid)}`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  return response.data;
+};
+
 export interface OtWorkflowStage {
   id: number;
   title: string;
