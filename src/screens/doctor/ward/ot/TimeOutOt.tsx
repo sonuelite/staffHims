@@ -6,8 +6,8 @@ import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
 import CpoeDropdown from '../../../../components/cpoeDropdown/CpoeDropdown';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtAnesthesiologists, getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
-import type {OtAnesthesiologist, OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import {getOtAnesthesiaTechniques, getOtAnesthesiologists, getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtAnesthesiaTechnique, OtAnesthesiologist, OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TimeOutOt'>;
@@ -30,6 +30,41 @@ const TimeOutOt = ({navigation, route}: Props) => {
   const [anesthesiologistRetryCount, setAnesthesiologistRetryCount] = React.useState(0);
   const [selectedAnesthesiologistId, setSelectedAnesthesiologistId] = React.useState<string | null>(null);
   const [anesthesiologistOpen, setAnesthesiologistOpen] = React.useState(false);
+  const [anesthesiaTechniques, setAnesthesiaTechniques] = React.useState<OtAnesthesiaTechnique[]>([]);
+  const [techniquesLoading, setTechniquesLoading] = React.useState(true);
+  const [techniquesError, setTechniquesError] = React.useState('');
+  const [techniquesRetryCount, setTechniquesRetryCount] = React.useState(0);
+  const [selectedTechniqueId, setSelectedTechniqueId] = React.useState<string | null>(null);
+  const [techniqueOpen, setTechniqueOpen] = React.useState(false);
+
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchAnesthesiaTechniques = async () => {
+      setAnesthesiaTechniques([]);
+      setTechniquesError('');
+      setSelectedTechniqueId(null);
+      setTechniqueOpen(false);
+      if (!accessToken || !entityId || entityId !== otCase.entity_id || !otCase.uid) {
+        setTechniquesError('Valid session and OT case information are required.');
+        setTechniquesLoading(false);
+        return;
+      }
+      setTechniquesLoading(true);
+      try {
+        const result = await getOtAnesthesiaTechniques(accessToken, entityId, otCase.uid, controller.signal);
+        if (!result.success || !Array.isArray(result.data)) throw new Error('Invalid anesthesia techniques');
+        if (!controller.signal.aborted) setAnesthesiaTechniques(result.data.filter(item => item.entity_id === entityId));
+      } catch {
+        if (!controller.signal.aborted) setTechniquesError('Unable to load anesthesia techniques.');
+      } finally {
+        if (!controller.signal.aborted) setTechniquesLoading(false);
+      }
+    };
+    fetchAnesthesiaTechniques();
+    return () => controller.abort();
+  // Changing techniquesRetryCount retries the request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, techniquesRetryCount]));
 
   useFocusEffect(React.useCallback(() => {
     const controller = new AbortController();
@@ -66,6 +101,8 @@ const TimeOutOt = ({navigation, route}: Props) => {
       setTimeOut(null);
       setSelectedAnesthesiologistId(null);
       setAnesthesiologistOpen(false);
+      setSelectedTechniqueId(null);
+      setTechniqueOpen(false);
       setTimeOutError('');
       if (!accessToken || !entityId || entityId !== otCase.entity_id || !otCase.uid) {
         setTimeOutError('Valid session and OT case information are required.');
@@ -126,11 +163,17 @@ const TimeOutOt = ({navigation, route}: Props) => {
   };
   const getSignatureStatus = (signature: string | null | undefined, signedAt: string | null | undefined) => signedAt ? 'Signed' : signature ? 'Signature present; signed time unavailable' : 'Not signed';
   const savedAnesthesiologistId = timeOut?.anesthesiologist_id != null ? String(timeOut.anesthesiologist_id) : '';
-  const canSelectAnesthesiologist = !!timeOut && timeOut.status === 'PENDING' && !timeOut.surgeon_signature && !timeOut.surgeon_signed_at && !timeOut.anesthetist_signature && !timeOut.anesthetist_signed_at && !timeOut.nurse_signature && !timeOut.nurse_signed_at && !timeOutLoading && !timeOutError;
+  const canEditTimeOut = !!timeOut && timeOut.status === 'PENDING' && !timeOut.surgeon_signature && !timeOut.surgeon_signed_at && !timeOut.anesthetist_signature && !timeOut.anesthetist_signed_at && !timeOut.nurse_signature && !timeOut.nurse_signed_at && !timeOutLoading && !timeOutError;
   const anesthesiologistOptions = anesthesiologists.map(item => ({id: String(item.employee_id), label: item.anesthesiologist_name}));
   const savedAnesthesiologistName = timeOut?.anesthesiologist_name || getResponse('anesthesiologistName');
   if (savedAnesthesiologistId && savedAnesthesiologistName && !anesthesiologistOptions.some(item => item.id === savedAnesthesiologistId)) {
     anesthesiologistOptions.push({id: savedAnesthesiologistId, label: savedAnesthesiologistName});
+  }
+  const savedTechniqueId = timeOut?.anesthesia_technique_id != null ? String(timeOut.anesthesia_technique_id) : '';
+  const savedTechniqueName = timeOut?.anesthesia_technique || getResponse('anesthesiaTechnique');
+  const techniqueOptions = anesthesiaTechniques.map(item => ({id: String(item.id), label: item.anaesthetist_type_name.trim(), disabled: item.status !== 1}));
+  if (savedTechniqueId && savedTechniqueName && !techniqueOptions.some(item => item.id === savedTechniqueId)) {
+    techniqueOptions.push({id: savedTechniqueId, label: savedTechniqueName, disabled: true});
   }
 
   return (
@@ -176,7 +219,7 @@ const TimeOutOt = ({navigation, route}: Props) => {
           <Text style={styles.heading}>Operating Theatre Time-Out</Text>
           <Text style={styles.helper}>Final team confirmation immediately before incision. Confirm patient identity, procedure, site, equipment and clinical readiness.</Text>
           {timeOutLoading ? <ActivityIndicator color="#104A7D" /> : timeOutError ? <View><Text style={styles.notice}>{timeOutError}</Text><TouchableOpacity onPress={() => setRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.back}>Try Again</Text></TouchableOpacity></View> : !timeOut ? <Text style={styles.notice}>No Time-Out details returned for this case.</Text> : <Text style={styles.notice}>Status: {timeOut.status}</Text>}
-          <Text style={styles.helper}>Time-Out details are read-only. Anesthesiologist selection is temporary and cannot be saved yet.</Text>
+          <Text style={styles.helper}>Time-Out details are read-only. Dropdown selections are temporary and cannot be saved yet.</Text>
         </View>
         {/* Time-Out checklist */}
         <View style={styles.card}>
@@ -204,12 +247,24 @@ const TimeOutOt = ({navigation, route}: Props) => {
             onSelect={id => { setSelectedAnesthesiologistId(id); setAnesthesiologistOpen(false); }}
             open={anesthesiologistOpen}
             onToggle={() => setAnesthesiologistOpen(open => !open)}
-            disabled={!canSelectAnesthesiologist || anesthesiologistsLoading || !!anesthesiologistsError}
+            disabled={!canEditTimeOut || anesthesiologistsLoading || !!anesthesiologistsError}
             emptyText="No anesthesiologists available."
           />
           {anesthesiologistsError ? <View><Text style={styles.notice}>{anesthesiologistsError}</Text><TouchableOpacity onPress={() => setAnesthesiologistRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.back}>Try Again</Text></TouchableOpacity></View> : null}
           {selectedAnesthesiologistId !== null && selectedAnesthesiologistId !== savedAnesthesiologistId ? <Text style={styles.notice}>Selection is not saved and will be lost when leaving this screen.</Text> : null}
-          <Text style={styles.label}>Anesthesia Technique</Text><TextInput style={styles.input} value={timeOut?.anesthesia_technique || getResponse('anesthesiaTechnique') || (timeOut?.anesthesia_technique_id != null ? `ID: ${timeOut.anesthesia_technique_id}` : '')} editable={false} placeholder="Not recorded" />
+          <CpoeDropdown
+            label="Anesthesia Technique"
+            placeholder={techniquesLoading ? 'Loading anesthesia techniques...' : savedTechniqueId ? 'Saved technique unavailable' : savedTechniqueName || 'Select Anesthesia Technique'}
+            options={techniqueOptions}
+            value={selectedTechniqueId ?? savedTechniqueId}
+            onSelect={id => { setSelectedTechniqueId(id); setTechniqueOpen(false); }}
+            open={techniqueOpen}
+            onToggle={() => setTechniqueOpen(open => !open)}
+            disabled={!canEditTimeOut || techniquesLoading || !!techniquesError}
+            emptyText="No anesthesia techniques available."
+          />
+          {techniquesError ? <View><Text style={styles.notice}>{techniquesError}</Text><TouchableOpacity onPress={() => setTechniquesRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.back}>Try Again</Text></TouchableOpacity></View> : null}
+          {selectedTechniqueId !== null && selectedTechniqueId !== savedTechniqueId ? <Text style={styles.notice}>Selection is not saved and will be lost when leaving this screen.</Text> : null}
           <Text style={styles.label}>Vascular Access</Text><TextInput style={styles.input} value={getResponse('vascularAccess') || ''} editable={false} placeholder="Not recorded" />
         </View>
         <View style={styles.card}>

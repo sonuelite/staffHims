@@ -110,6 +110,21 @@ export const getOtAnesthesiologists = async (accessToken: string, entityId: numb
   return response.data;
 };
 
+export interface OtAnesthesiaTechnique {
+  id: number;
+  anaesthetist_type_name: string;
+  status: number;
+  entity_id: number;
+}
+
+export const getOtAnesthesiaTechniques = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; data: OtAnesthesiaTechnique[]}>(
+    `${BASE_URL}/api/v1/ot/anesthesia-techniques`,
+    {params: {page_url: `/master/operation-theatre/ot-case-details/${uid}`, page_name: uid}, headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  return response.data;
+};
+
 export const getOtSignIn = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
   const response = await axios.get<{success: boolean; data: OtSignIn | null}>(
     `${BASE_URL}/api/v1/ipd/ot/sign-in/${encodeURIComponent(uid)}`,
