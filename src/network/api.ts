@@ -49,17 +49,86 @@ export interface OtSignIn {
   preop_id: number;
   patient_id: number;
   ipd_admission_id: number | null;
+  icu_admission_id: number | null;
   uid: string;
+  doctor_id: number | null;
   nurse_id: number | null;
   attending_staff: string | null;
+  status: string;
+  is_deleted: boolean;
   doctor_signature_data: string | null;
   nurse_signature_data: string | null;
+  doctor_signed_at: string | null;
+  nurse_signed_at: string | null;
   responses: {entity_id: number; sign_in_id: number; field_key: string; field_value: string | null}[];
 }
 
 export const getOtSignIn = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
   const response = await axios.get<{success: boolean; data: OtSignIn | null}>(
     `${BASE_URL}/api/v1/ipd/ot/sign-in/${encodeURIComponent(uid)}`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  return response.data;
+};
+
+export interface SaveOtSignInPayload {
+  uid: string;
+  entity_id: number;
+  preop_id: number;
+  ipd_admission_id: number | null;
+  icu_admission_id: number | null;
+  patient_id: number;
+  doctor_id: number;
+  nurse_id: number;
+  attending_staff: string;
+  status: string;
+  responses: {field_key: string; field_label: string; section_name: string; field_type: 'checkbox' | 'radio'; field_value: boolean | 'yes' | 'no'}[];
+}
+
+export const saveOtSignIn = async (accessToken: string, entityId: number, payload: SaveOtSignInPayload) => {
+  const response = await axios.post<{success: boolean; message?: string; data: OtSignIn}>(
+    `${BASE_URL}/api/v1/ipd/ot/sign-in/save`, payload,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}},
+  );
+  return response.data;
+};
+
+export interface SignOtSignInPayload {
+  entity_id: number;
+  signer_type: 'DOCTOR';
+  signature_data: string;
+  preop_id: number;
+  ipd_admission_id: number | null;
+  icu_admission_id: number | null;
+  patient_id: number;
+  doctor_id: number;
+  nurse_id: number;
+  attending_staff: string;
+}
+
+export const signOtSignIn = async (accessToken: string, uid: string, payload: SignOtSignInPayload) => {
+  const response = await axios.post<{success: boolean; message?: string; data: {uid: string; sign_in_id: number; signer_type: string; signed_at: string}}>(
+    `${BASE_URL}/api/v1/ipd/ot/sign-in/${encodeURIComponent(uid)}/signature`, payload,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(payload.entity_id), Accept: 'application/json'}},
+  );
+  return response.data;
+};
+
+export interface OtPreOpAssessment {
+  preop_id: number;
+  entity_id: number;
+  patient_id: number;
+  ipd_admission_id: number | null;
+  uid: string;
+  nurse_id: number | null;
+  nurse_name: string | null;
+  nurse_employee_code: string | null;
+  is_deleted: boolean;
+}
+
+export const getOtPreOpAssessment = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; data: OtPreOpAssessment | null}>(
+    `${BASE_URL}/api/v1/ipd/ot/pre-op/assessment/${encodeURIComponent(uid)}`,
     {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
   );
   return response.data;

@@ -1,13 +1,14 @@
 ﻿import React from 'react';
-import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Alert, Image, ScrollView, StyleSheet, Text, TouchableOpacity, View} from 'react-native';
 import {ArrowLeft, CheckCircle2, ClipboardCheck, TriangleAlert, UserRound} from 'lucide-react-native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useFocusEffect} from '@react-navigation/native';
 import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
+import SignatureModal from '../../../../components/signatureModal/SignatureModal';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtSignIn, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
-import type {OtSignIn, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import {getOtPreOpAssessment, getOtSignIn, getOtWorkflowStatus, getPatientAllergies, saveOtSignIn, signOtSignIn} from '../../../../network/api';
+import type {OtPreOpAssessment, OtSignIn, OtWorkflowStatus, PatientAllergy, SaveOtSignInPayload, SignOtSignInPayload} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 const SAFETY_CHECKS = [
@@ -17,16 +18,32 @@ const SAFETY_CHECKS = [
   {key: 'anesthesiaMachine', label: 'Anesthesia Machine & Medication Check Complete'},
 ];
 
+const RISK_CHECKS = [
+  {key: 'airwayRisk', label: 'Difficult Airway / Aspiration Risk'},
+  {key: 'bloodLossRisk', label: 'Risk of > 500 mL Blood Loss'},
+];
+
 type Props = NativeStackScreenProps<RootStackParamList, 'SignInOt'>;
 
 const SignInOt = ({navigation, route}: Props) => {
   const {otCase} = route.params;
   const accessToken = useSelector((state: RootState) => state.auth.accessToken);
   const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const doctor = useSelector((state: RootState) => state.auth.user);
+  const [preOpAssessment, setPreOpAssessment] = React.useState<OtPreOpAssessment | null>(null);
+  const [preOpLoading, setPreOpLoading] = React.useState(true);
+  const [preOpError, setPreOpError] = React.useState('');
+  const [preOpRetryCount, setPreOpRetryCount] = React.useState(0);
   const [signIn, setSignIn] = React.useState<OtSignIn | null>(null);
   const [signInLoading, setSignInLoading] = React.useState(true);
   const [signInError, setSignInError] = React.useState('');
   const [signInRetryCount, setSignInRetryCount] = React.useState(0);
+  const [responses, setResponses] = React.useState<Record<string, string>>({});
+  const [savingSignIn, setSavingSignIn] = React.useState(false);
+  const savingSignInRef = React.useRef(false);
+  const [showSignatureModal, setShowSignatureModal] = React.useState(false);
+  const [signing, setSigning] = React.useState(false);
+  const signingRef = React.useRef(false);
   const [workflow, setWorkflow] = React.useState<OtWorkflowStatus | null>(null);
   const [loading, setLoading] = React.useState(true);
   const [error, setError] = React.useState('');
@@ -98,6 +115,7 @@ const SignInOt = ({navigation, route}: Props) => {
     const controller = new AbortController();
     const fetchSignIn = async () => {
       setSignIn(null);
+      setResponses({});
       setSignInError('');
       if (!accessToken || !entityId || !otCase.uid || otCase.entity_id !== entityId) {
         setSignInError('Valid session and OT case information are required.');
@@ -111,7 +129,12 @@ const SignInOt = ({navigation, route}: Props) => {
         if (!response.success || (data && (data.entity_id !== entityId || data.uid !== otCase.uid || data.preop_id !== otCase.preop_id || data.patient_id !== otCase.patient_id || data.ipd_admission_id !== otCase.ipd_admission_id || !Array.isArray(data.responses) || data.responses.some(item => item.entity_id !== entityId || item.sign_in_id !== data.sign_in_id)))) {
           throw new Error('Invalid sign-in details');
         }
-        if (!controller.signal.aborted) setSignIn(data);
+        if (!controller.signal.aborted) {
+          setSignIn(data);
+          const savedResponses: Record<string, string> = {};
+          data?.responses.forEach(item => { if (item.field_value != null) savedResponses[item.field_key] = item.field_value; });
+          setResponses(savedResponses);
+        }
       } catch {
         if (!controller.signal.aborted) setSignInError('Unable to load sign-in details.');
       } finally {
@@ -124,10 +147,117 @@ const SignInOt = ({navigation, route}: Props) => {
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.preop_id, otCase.patient_id, otCase.ipd_admission_id, signInRetryCount]));
 
-  const getResponseValue = (key: string) => signIn?.responses.find(item => item.field_key === key)?.field_value;
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchPreOpAssessment = async () => {
+      setPreOpAssessment(null);
+      setPreOpError('');
+      if (!accessToken || !entityId || !otCase.uid || otCase.entity_id !== entityId || !otCase.patient_id || !otCase.preop_id || !otCase.ipd_admission_id || otCase.admission_type !== 'IPD') {
+        setPreOpError('Pre-op assessment is unavailable for this admission.');
+        setPreOpLoading(false);
+        return;
+      }
+      setPreOpLoading(true);
+      try {
+        const response = await getOtPreOpAssessment(accessToken, entityId, otCase.uid, controller.signal);
+        const data = response.data;
+        if (!response.success || !data || data.is_deleted || data.entity_id !== entityId || data.uid !== otCase.uid || data.preop_id !== otCase.preop_id || data.patient_id !== otCase.patient_id || data.ipd_admission_id !== otCase.ipd_admission_id) {
+          throw new Error('Invalid pre-op assessment');
+        }
+        if (!controller.signal.aborted) setPreOpAssessment(data);
+      } catch {
+        if (!controller.signal.aborted) setPreOpError('Unable to load the pre-op nurse.');
+      } finally {
+        if (!controller.signal.aborted) setPreOpLoading(false);
+      }
+    };
+    fetchPreOpAssessment();
+    return () => controller.abort();
+  // Changing preOpRetryCount retries the assessment request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.preop_id, otCase.patient_id, otCase.ipd_admission_id, otCase.admission_type, preOpRetryCount]));
+
+  const getResponseValue = (key: string) => responses[key];
   const getCheckStatus = (key: string) => {
     const value = getResponseValue(key);
     return value === 'true' ? 'Checked' : value === 'false' ? 'Not checked' : 'Unavailable';
+  };
+  const canEditSignIn = !!signIn && !signInLoading && !signInError && signIn.status === 'PENDING' && signIn.is_deleted === false && signIn.doctor_signature_data === null && signIn.nurse_signature_data === null && signIn.doctor_signed_at === null && signIn.nurse_signed_at === null && !savingSignIn && !signing;
+  const hasUnsavedResponses = !!signIn && signIn.responses.some(item => (item.field_value ?? undefined) !== responses[item.field_key]);
+  const canSign = !!signIn && !!accessToken && !!entityId && !!doctor?.employee_id && !signInLoading && !signInError && signIn.status === 'PENDING' && signIn.is_deleted === false && signIn.doctor_signature_data === null && signIn.doctor_signed_at === null && !savingSignIn && !signing && !hasUnsavedResponses;
+
+  const handleSaveSignIn = async () => {
+    if (savingSignInRef.current || !canEditSignIn || !signIn || !accessToken || !entityId) return;
+    if (!signIn.doctor_id || !signIn.nurse_id || !signIn.attending_staff || !otCase.ipd_admission_id || otCase.admission_type !== 'IPD') {
+      Alert.alert('Missing information', 'A saved doctor, OT nurse and IPD admission are required to save sign-in.');
+      return;
+    }
+    const checkboxItems = [...SAFETY_CHECKS, {key: 'allergiesVerified', label: 'Patient Known Allergies Re-Verified'}];
+    const knownKeys = [...checkboxItems, ...RISK_CHECKS].map(item => item.key);
+    if (signIn.responses.length !== knownKeys.length || signIn.responses.some(item => !knownKeys.includes(item.field_key)) || new Set(signIn.responses.map(item => item.field_key)).size !== knownKeys.length || checkboxItems.some(item => responses[item.key] !== 'true' && responses[item.key] !== 'false') || RISK_CHECKS.some(item => responses[item.key] !== 'yes' && responses[item.key] !== 'no')) {
+      Alert.alert('Incomplete sign-in', 'All saved checklist and risk responses are required before saving.');
+      return;
+    }
+    const payload: SaveOtSignInPayload = {
+      uid: signIn.uid, entity_id: entityId, preop_id: signIn.preop_id,
+      ipd_admission_id: signIn.ipd_admission_id, icu_admission_id: signIn.icu_admission_id,
+      patient_id: signIn.patient_id, doctor_id: signIn.doctor_id, nurse_id: signIn.nurse_id,
+      attending_staff: signIn.attending_staff, status: signIn.status,
+      responses: [
+        ...checkboxItems.map(item => ({field_key: item.key, field_label: item.label, section_name: item.key === 'allergiesVerified' ? 'Clinical Risk Evaluations' : 'Patient Confirmation & Safety Equipment', field_type: 'checkbox' as const, field_value: responses[item.key] === 'true'})),
+        ...RISK_CHECKS.map(item => ({field_key: item.key, field_label: item.label, section_name: 'Clinical Risk Evaluations', field_type: 'radio' as const, field_value: responses[item.key] as 'yes' | 'no'})),
+      ],
+    };
+    savingSignInRef.current = true;
+    setSavingSignIn(true);
+    try {
+      const result = await saveOtSignIn(accessToken, entityId, payload);
+      if (!result.success || !result.data || result.data.uid !== signIn.uid || result.data.entity_id !== entityId || result.data.patient_id !== signIn.patient_id || result.data.preop_id !== signIn.preop_id || result.data.ipd_admission_id !== signIn.ipd_admission_id) throw new Error('Save could not be confirmed');
+      Alert.alert('OT Sign-In', 'Sign-in saved successfully.');
+    } catch {
+      Alert.alert('Save status unconfirmed', 'Reload the sign-in details and check them before trying again.');
+    } finally {
+      setSignIn(null);
+      setResponses({});
+      setSignInRetryCount(count => count + 1);
+      setRetryCount(count => count + 1);
+      savingSignInRef.current = false;
+      setSavingSignIn(false);
+    }
+  };
+
+  const handleSaveDoctorSignature = async (signatureData: string) => {
+    if (signingRef.current || savingSignInRef.current || !canSign || !signIn || !accessToken || !entityId) return;
+    if (!signatureData.startsWith('data:image/png;base64,')) {
+      Alert.alert('Invalid signature', 'Please draw your signature again.');
+      return;
+    }
+    if (!signIn.doctor_id || !signIn.nurse_id || !signIn.attending_staff || !signIn.ipd_admission_id || otCase.admission_type !== 'IPD') {
+      Alert.alert('Missing information', 'A saved doctor, OT nurse and IPD admission are required to sign in.');
+      return;
+    }
+    const payload: SignOtSignInPayload = {
+      entity_id: entityId, signer_type: 'DOCTOR', signature_data: signatureData,
+      preop_id: signIn.preop_id, ipd_admission_id: signIn.ipd_admission_id,
+      icu_admission_id: signIn.icu_admission_id, patient_id: signIn.patient_id,
+      doctor_id: signIn.doctor_id, nurse_id: signIn.nurse_id, attending_staff: signIn.attending_staff,
+    };
+    signingRef.current = true;
+    setSigning(true);
+    try {
+      const result = await signOtSignIn(accessToken, signIn.uid, payload);
+      if (!result.success || result.data?.uid !== signIn.uid || result.data.sign_in_id !== signIn.sign_in_id || result.data.signer_type !== 'DOCTOR' || !result.data.signed_at) throw new Error('Signature could not be confirmed');
+      Alert.alert('OT Sign-In', 'Doctor signature saved successfully.');
+    } catch {
+      Alert.alert('Signature status unconfirmed', 'Reload the sign-in details and check the signature before trying again.');
+    } finally {
+      setSignIn(null);
+      setResponses({});
+      setSignInRetryCount(count => count + 1);
+      setRetryCount(count => count + 1);
+      signingRef.current = false;
+      setSigning(false);
+    }
   };
   return (
     <View style={styles.container}>
@@ -219,33 +349,30 @@ const SignInOt = ({navigation, route}: Props) => {
         <View style={styles.card}>
           <View style={styles.sectionHeading}><ClipboardCheck size={19} color="#087FBB" /><Text style={styles.sectionTitle}>Patient Confirmation & Safety Equipment</Text></View>
           {SAFETY_CHECKS.map(check => (
-            <View key={check.key} style={styles.checkRow}>
+            <TouchableOpacity key={check.key} style={styles.checkRow} disabled={!canEditSignIn} onPress={() => setResponses(current => ({...current, [check.key]: current[check.key] === 'true' ? 'false' : 'true'}))} accessibilityRole="checkbox" accessibilityState={{checked: getResponseValue(check.key) === 'true', disabled: !canEditSignIn}}>
               <View style={[styles.checkbox, getResponseValue(check.key) === 'true' && styles.checkedBox]}>{getResponseValue(check.key) === 'true' ? <Text style={styles.checkMark}>✓</Text> : null}</View>
               <Text style={styles.checkText}>{check.label}</Text>
               <Text style={styles.unavailable}>{getCheckStatus(check.key)}</Text>
-            </View>
+            </TouchableOpacity>
           ))}
         </View>
         <View style={styles.card}>
           <View style={styles.sectionHeading}><TriangleAlert size={19} color="#DC3545" /><Text style={styles.alertTitle}>Critical Clinical Risk Evaluations</Text></View>
-          <View style={styles.checkRow}>
+          <TouchableOpacity style={styles.checkRow} disabled={!canEditSignIn} onPress={() => setResponses(current => ({...current, allergiesVerified: current.allergiesVerified === 'true' ? 'false' : 'true'}))} accessibilityRole="checkbox" accessibilityState={{checked: getResponseValue('allergiesVerified') === 'true', disabled: !canEditSignIn}}>
             <View style={[styles.checkbox, getResponseValue('allergiesVerified') === 'true' && styles.checkedBox]}>{getResponseValue('allergiesVerified') === 'true' ? <Text style={styles.checkMark}>✓</Text> : null}</View>
             <Text style={styles.checkText}>Patient Known Allergies Re-Verified</Text>
             <Text style={styles.unavailable}>{getCheckStatus('allergiesVerified')}</Text>
-          </View>
-          {[
-            {key: 'airwayRisk', label: 'Difficult Airway / Aspiration Risk?'},
-            {key: 'bloodLossRisk', label: 'Risk of > 500 mL Blood Loss?'},
-          ].map(risk => (
+          </TouchableOpacity>
+          {RISK_CHECKS.map(risk => (
             <View key={risk.key} style={styles.riskRow} accessibilityLabel={`${risk.label} ${getResponseValue(risk.key) === 'yes' ? 'Yes' : getResponseValue(risk.key) === 'no' ? 'No' : 'Unavailable'}`}>
               <Text style={styles.riskText}>{risk.label}</Text>
               {['yes', 'no'].map(option => (
-                <View key={option} style={styles.radioOption}>
+                <TouchableOpacity key={option} style={styles.radioOption} disabled={!canEditSignIn} onPress={() => setResponses(current => ({...current, [risk.key]: option}))} accessibilityRole="radio" accessibilityLabel={`${risk.label}: ${option}`} accessibilityState={{checked: getResponseValue(risk.key) === option, disabled: !canEditSignIn}}>
                   <View style={[styles.radio, getResponseValue(risk.key) === option && styles.radioSelected]}>
                     {getResponseValue(risk.key) === option ? <View style={styles.radioDot} /> : null}
                   </View>
                   <Text style={styles.radioLabel}>{option === 'yes' ? 'Yes' : 'No'}</Text>
-                </View>
+                </TouchableOpacity>
               ))}
               {getResponseValue(risk.key) !== 'yes' && getResponseValue(risk.key) !== 'no' ? <Text style={styles.unavailable}>Unavailable</Text> : null}
             </View>
@@ -255,18 +382,31 @@ const SignInOt = ({navigation, route}: Props) => {
         {/* Assignment and signatures */}
         <View style={styles.card}>
           <View style={styles.sectionHeading}><UserRound size={19} color="#087FBB" /><Text style={styles.sectionTitle}>OT Nurse Assignment</Text></View>
-          <Text style={styles.label}>Current Shift OT Nurse</Text>
-          <Text style={styles.value}>{signIn?.attending_staff || 'Assignment unavailable'}</Text>
-          {signIn?.nurse_id != null ? <Text style={styles.helper}>Nurse ID: {signIn.nurse_id}</Text> : null}
+          <Text style={styles.label}>Pre-op Assessment Nurse</Text>
+          {preOpLoading ? <ActivityIndicator color="#104A7D" /> : preOpError ? (
+            <View><Text style={styles.body}>{preOpError}</Text><TouchableOpacity onPress={() => setPreOpRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.backText}>Try Again</Text></TouchableOpacity></View>
+          ) : (
+            <View>
+              <Text style={styles.value}>{preOpAssessment?.nurse_name || 'Nurse unavailable'}</Text>
+              {preOpAssessment?.nurse_id != null ? <Text style={styles.helper}>Nurse ID: {preOpAssessment.nurse_id}</Text> : null}
+            </View>
+          )}
         </View>
         <View style={styles.card}>
           <View style={styles.sectionHeading}><CheckCircle2 size={19} color="#087FBB" /><Text style={styles.sectionTitle}>Sign-In Signatures</Text></View>
-          <View style={styles.signatureBox}><Text style={styles.value}>Doctor E-Signature</Text>{signIn?.doctor_signature_data ? <Image source={{uri: signIn.doctor_signature_data}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Doctor saved signature" /> : <Text style={styles.helper}>Signature unavailable</Text>}</View>
+          <View style={styles.signatureBox}>
+            <Text style={styles.value}>Doctor E-Signature</Text>
+            {signIn?.doctor_signature_data ? <Image source={{uri: signIn.doctor_signature_data}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Doctor saved signature" /> : <Text style={styles.helper}>{signIn?.doctor_signed_at ? 'Signed; signature image unavailable.' : 'Not signed'}</Text>}
+            {!signIn?.doctor_signed_at && !signIn?.doctor_signature_data ? <TouchableOpacity style={[styles.saveButton, !canSign && styles.disabledButton]} disabled={!canSign} onPress={() => setShowSignatureModal(true)} accessibilityRole="button" accessibilityState={{disabled: !canSign}}><Text style={styles.disabledButtonText}>{signing ? 'Signing...' : 'Doctor E-Sign'}</Text></TouchableOpacity> : null}
+            {hasUnsavedResponses ? <Text style={styles.helper}>Save checklist changes before signing.</Text> : null}
+          </View>
           <View style={styles.signatureBox}><Text style={styles.value}>Nurse E-Signature</Text>{signIn?.nurse_signature_data ? <Image source={{uri: signIn.nurse_signature_data}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Nurse saved signature" /> : <Text style={styles.helper}>Signature unavailable</Text>}</View>
-          <View style={styles.disabledButton}><Text style={styles.disabledButtonText}>Save Sign-In</Text></View>
+          <TouchableOpacity style={[styles.saveButton, !canEditSignIn && styles.disabledButton]} disabled={!canEditSignIn} onPress={handleSaveSignIn} accessibilityRole="button" accessibilityState={{disabled: !canEditSignIn}}><Text style={styles.disabledButtonText}>{savingSignIn ? 'Saving...' : 'Save Sign-In'}</Text></TouchableOpacity>
+          {!canEditSignIn && !signInLoading && !savingSignIn ? <Text style={styles.helper}>Saving is available for an unsigned, pending sign-in record.</Text> : null}
         </View>
         <Text style={styles.footer}>Stage 1 / 8</Text>
       </ScrollView>
+      <SignatureModal visible={showSignatureModal} doctorName={[doctor?.title, doctor?.first_name, doctor?.middle_name, doctor?.last_name].filter(Boolean).join(' ')} onClose={() => setShowSignatureModal(false)} onSave={handleSaveDoctorSignature} />
     </View>
   );
 };
@@ -329,7 +469,8 @@ const styles = StyleSheet.create({
   radioLabel: {color: '#405B75', fontSize: 12},
   signatureBox: {borderWidth: 1, borderColor: '#DEE8F2', borderRadius: 8, padding: 12, marginTop: 8},
   signatureImage: {width: '100%', height: 100, marginTop: 8, backgroundColor: '#FFFFFF'},
-  disabledButton: {backgroundColor: '#B9C8D4', borderRadius: 8, padding: 12, alignItems: 'center', marginTop: 14},
+  saveButton: {backgroundColor: '#087F9E', borderRadius: 8, padding: 12, alignItems: 'center', marginTop: 14},
+  disabledButton: {backgroundColor: '#B9C8D4'},
   disabledButtonText: {color: '#FFFFFF', fontWeight: '700', fontSize: 12},
   footer: {textAlign: 'center', color: '#71849A', fontWeight: '600', fontSize: 12, marginTop: 4},
 });
