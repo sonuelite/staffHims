@@ -1,0 +1,163 @@
+﻿import React from 'react';
+import {ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {useFocusEffect} from '@react-navigation/native';
+import type {NativeStackScreenProps} from '@react-navigation/native-stack';
+import {useSelector} from 'react-redux';
+import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
+import type {RootStackParamList} from '../../../../navigator/StackNavigator';
+import {getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import type {RootState} from '../../../../store/store';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'TimeOutOt'>;
+
+const TimeOutOt = ({navigation, route}: Props) => {
+  const {otCase} = route.params;
+  const accessToken = useSelector((state: RootState) => state.auth.accessToken);
+  const entityId = useSelector((state: RootState) => state.auth.user?.primary_entity_id);
+  const [workflow, setWorkflow] = React.useState<OtWorkflowStatus | null>(null);
+  const [allergies, setAllergies] = React.useState<PatientAllergy[]>([]);
+  const [loading, setLoading] = React.useState(true);
+  const [allergyError, setAllergyError] = React.useState('');
+
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchCaseDetails = async () => {
+      setWorkflow(null);
+      setAllergies([]);
+      setAllergyError('');
+      if (!accessToken || !entityId || entityId !== otCase.entity_id || !otCase.uid || !otCase.patient_id || !otCase.ipd_admission_id || otCase.admission_type !== 'IPD') {
+        setAllergyError('Allergy records are unavailable for this admission. Verify the clinical record.');
+        setLoading(false);
+        return;
+      }
+      setLoading(true);
+      const [workflowResult, allergyResult] = await Promise.allSettled([
+        getOtWorkflowStatus(accessToken, entityId, otCase.uid, controller.signal),
+        getPatientAllergies(accessToken, entityId, otCase.patient_id, otCase.ipd_admission_id, controller.signal),
+      ]);
+      if (controller.signal.aborted) return;
+      if (workflowResult.status === 'fulfilled' && workflowResult.value.success && Array.isArray(workflowResult.value.data?.stages)) setWorkflow(workflowResult.value.data);
+      if (allergyResult.status === 'fulfilled' && allergyResult.value.success && Array.isArray(allergyResult.value.data) && allergyResult.value.data.every(item => item.entity_id === entityId && item.patient_id === otCase.patient_id && item.ipd_admission_id === otCase.ipd_admission_id)) {
+        setAllergies(allergyResult.value.data.filter(item => !item.is_deleted));
+      } else {
+        setAllergyError('Unable to load allergy records. Verify the clinical record.');
+      }
+      setLoading(false);
+    };
+    fetchCaseDetails();
+    return () => controller.abort();
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.patient_id, otCase.ipd_admission_id, otCase.admission_type]));
+
+  return (
+    <View style={styles.container}>
+      <DoctorHeader />
+      <ScrollView contentContainerStyle={styles.content}>
+        <TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button"><Text style={styles.back}>← Back to Sign-In</Text></TouchableOpacity>
+        <View style={styles.headingCard}>
+          <Text style={styles.eyebrow}>OPERATION THEATRE</Text>
+          <Text style={styles.heading}>Perioperative Workflow</Text>
+          <Text style={styles.helper}>Stage 2 of 8</Text>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.stages}>
+          {workflow ? workflow.stages.map(stage => (
+            <View key={stage.id} style={[styles.stage, stage.id === 2 && styles.activeStage]}>
+              <Text style={[styles.stageText, stage.id === 2 && styles.activeText]}>{stage.done ? '✓' : stage.id}  {stage.title}</Text>
+              <Text style={[styles.helper, stage.id === 2 && styles.activeText]}>{stage.done ? 'Completed' : stage.saved ? 'Saved · Incomplete' : 'Not saved'}</Text>
+            </View>
+          )) : <Text style={styles.helper}>{loading ? 'Loading workflow status...' : 'Workflow status unavailable'}</Text>}
+        </ScrollView>
+
+        {/* Patient and allergy information */}
+        <View style={styles.card}>
+          <Text style={styles.patientName}>{otCase.patient_name}</Text>
+          <Text style={styles.helper}>UHID: {otCase.uhid || 'Not available'}  ·  {otCase.admission_type}: {otCase.ipd_no || otCase.icu_no || 'Not available'}</Text>
+          <Text style={styles.label}>Doctor</Text><Text style={styles.value}>{otCase.doctor_name || 'Not available'}</Text>
+          <Text style={styles.label}>Surgery Name (Pre-Op)</Text><Text style={styles.value}>{otCase.surgery_name || 'Not available'}</Text>
+          <Text style={styles.label}>Pre-op Nurse</Text><Text style={styles.value}>{otCase.nurse_name || 'Not available'}</Text>
+        </View>
+        <View style={[styles.card, styles.allergyCard]}>
+          <Text style={styles.allergyTitle}>⚠  Patient Allergy Information</Text>
+          {loading ? <ActivityIndicator color="#DC3545" /> : allergyError ? <Text style={styles.helper}>{allergyError}</Text> : allergies.length === 0 ? <Text style={styles.helper}>No allergy records returned. Verify allergy status in the clinical record.</Text> : allergies.map(allergy => (
+            <View key={allergy.allergy_id} style={styles.allergyRow}>
+              <Text style={styles.allergyTitle}>{allergy.allergy_type || 'Unknown'}  ·  {allergy.allergy_name || 'Name unavailable'}</Text>
+              <Text style={styles.helper}>Reaction: {allergy.reaction || 'Not recorded'}</Text>
+              <Text style={styles.helper}>Severity: {allergy.severity || 'Not recorded'}  ·  {allergy.verified ? 'Verified' : 'Not verified'}</Text>
+            </View>
+          ))}
+        </View>
+
+        <View style={styles.intro}>
+          <Text style={styles.eyebrow}>STAGE 2 OF 8  ·  OPERATING THEATRE</Text>
+          <Text style={styles.heading}>Operating Theatre Time-Out</Text>
+          <Text style={styles.helper}>Final team confirmation immediately before incision. Confirm patient identity, procedure, site, equipment and clinical readiness.</Text>
+          <Text style={styles.notice}>Time-Out entry and signatures are unavailable until the Time-Out API is connected.</Text>
+        </View>
+        {/* Time-Out checklist */}
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Multidisciplinary Confirmation Triad</Text>
+          <Text style={styles.check}>□  1. Team Introductions *</Text><Text style={styles.description}>All team members introduced by name and clinical role.</Text>
+          <Text style={styles.check}>□  2. Identity & Procedure *</Text><Text style={styles.description}>Confirm patient identity and exact planned procedure.</Text>
+          <Text style={styles.check}>□  3. Correct Site & Side *</Text><Text style={styles.description}>Incision landmark and correct side verbally confirmed.</Text>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Surgeon Briefing</Text>
+          <Text style={styles.check}>□  Critical or non-routine steps reviewed</Text>
+          <Text style={styles.label}>Procedure</Text><TextInput style={styles.input} value={otCase.surgery_name || ''} editable={false} placeholder="Not available" />
+          <Text style={styles.label}>Surgery Type</Text><TextInput style={styles.input} editable={false} placeholder="Select Surgery Type" />
+          <Text style={styles.label}>Expected Duration (min)</Text><TextInput style={styles.input} editable={false} />
+          <Text style={styles.label}>Anticipated Blood Loss (mL)</Text><TextInput style={styles.input} editable={false} />
+        </View>
+        <View style={styles.card}>
+          <Text style={[styles.sectionTitle, styles.orange]}>Anesthesia Team Briefing</Text>
+          <Text style={styles.check}>□  Airway and hemodynamic stability reviewed</Text>
+          <Text style={styles.label}>Anesthesiologist</Text><TextInput style={styles.input} editable={false} placeholder="Select Anesthesiologist" />
+          <Text style={styles.label}>Anesthesia Technique</Text><TextInput style={styles.input} editable={false} placeholder="Select Anesthesia Technique" />
+          <Text style={styles.label}>Vascular Access</Text><TextInput style={styles.input} editable={false} placeholder="Enter vascular access details" />
+        </View>
+        <View style={styles.card}>
+          <Text style={[styles.sectionTitle, styles.green]}>Nursing Team Sterility Check</Text>
+          <Text style={styles.check}>□  Autoclave sterility indicators confirmed</Text>
+          <Text style={styles.check}>□  Implants, sutures and specialized trays verified</Text>
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.value}>□  Antibiotic Prophylaxis Administered within 60 min?</Text>
+          <Text style={styles.helper}>Verify prescribed antibiotic, administration time and clinical record.</Text>
+          <Text style={styles.label}>Antibiotic Details</Text><TextInput style={styles.input} editable={false} placeholder="Medicine, dose and administration time" />
+        </View>
+        <View style={styles.card}>
+          <Text style={styles.value}>□  Essential Diagnostic Imaging Displayed?</Text>
+          <Text style={styles.helper}>Verify required imaging is available and displayed for the procedure.</Text>
+          <Text style={styles.label}>Imaging Details</Text><TextInput style={styles.input} editable={false} placeholder="Enter imaging details" />
+        </View>
+        <View style={styles.card}><Text style={styles.sectionTitle}>OT Nurse Assignment</Text><Text style={styles.label}>Select Current Shift OT Nurse</Text><TextInput style={styles.input} editable={false} placeholder="Nurse assignment unavailable" /></View>
+        <View style={styles.card}><Text style={styles.sectionTitle}>Final Time-Out Confirmation</Text><Text style={styles.check}>□  Responsible clinical team confirms all Time-Out checks. *</Text></View>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>Clinical Team E-Signatures</Text>
+          <View style={styles.signatureRow}><Text style={styles.signature}>E-sign A</Text><Text style={styles.signature}>E-sign D</Text><Text style={styles.signature}>E-sign N</Text></View>
+          <Text style={styles.helper}>Signature status unavailable</Text>
+        </View>
+        <View style={styles.disabledButton}><Text style={styles.buttonText}>Save Time-Out</Text></View>
+        <View style={styles.footer}><TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button"><Text style={styles.back}>← Previous</Text></TouchableOpacity><Text style={styles.helper}>Stage 2 / 8</Text></View>
+      </ScrollView>
+    </View>
+  );
+};
+
+export default TimeOutOt;
+
+const styles = StyleSheet.create({
+  container: {flex: 1, backgroundColor: '#F1F5F9'}, content: {padding: 16, paddingBottom: 32},
+  back: {color: '#104A7D', fontSize: 13, fontWeight: '600', marginBottom: 14},
+  headingCard: {backgroundColor: '#FFF', borderRadius: 14, padding: 16, borderLeftWidth: 4, borderLeftColor: '#078BCB'},
+  eyebrow: {color: '#078BCB', fontSize: 10, fontWeight: '700'}, heading: {color: '#153B60', fontSize: 21, fontWeight: '700', marginTop: 6},
+  helper: {fontSize: 11, color: '#71849A', marginTop: 5}, stages: {gap: 8, paddingVertical: 14},
+  stage: {padding: 12, backgroundColor: '#E7EDF4', borderRadius: 10}, activeStage: {backgroundColor: '#104A7D'}, stageText: {color: '#71849A', fontSize: 12, fontWeight: '700'}, activeText: {color: '#FFF'},
+  card: {backgroundColor: '#FFF', borderWidth: 1, borderColor: '#DEE8F2', borderRadius: 12, padding: 14, marginBottom: 12},
+  patientName: {color: '#153B60', fontSize: 16, fontWeight: '700'}, label: {fontSize: 12, color: '#173B60', fontWeight: '600', marginTop: 12}, value: {fontSize: 13, color: '#173B60', fontWeight: '600', marginTop: 4},
+  allergyCard: {borderColor: '#F6CBCD', backgroundColor: '#FFFAFA'}, allergyTitle: {color: '#C53030', fontSize: 13, fontWeight: '700'}, allergyRow: {borderWidth: 1, borderColor: '#F6CBCD', borderRadius: 8, padding: 10, marginTop: 10},
+  intro: {paddingVertical: 16}, notice: {color: '#8A5A00', fontSize: 12, marginTop: 12}, sectionTitle: {color: '#0785AF', fontSize: 13, fontWeight: '700', marginBottom: 6}, orange: {color: '#D97706'}, green: {color: '#059669'},
+  check: {color: '#173B60', fontSize: 13, marginTop: 12}, description: {color: '#71849A', fontSize: 11, marginTop: 3, marginLeft: 20}, input: {borderWidth: 1, borderColor: '#D5E1ED', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, marginTop: 6, color: '#173B60', fontSize: 13},
+  signatureRow: {flexDirection: 'row', gap: 8, marginVertical: 10}, signature: {backgroundColor: '#E5E7EB', color: '#71849A', padding: 10, borderRadius: 5, fontWeight: '700', fontSize: 12},
+  disabledButton: {alignSelf: 'flex-end', backgroundColor: '#B7C8D4', borderRadius: 7, padding: 12}, buttonText: {color: '#FFF', fontWeight: '700'}, footer: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 20},
+});

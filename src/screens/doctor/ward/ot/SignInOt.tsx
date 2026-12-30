@@ -404,6 +404,7 @@ const SignInOt = ({navigation, route}: Props) => {
           <TouchableOpacity style={[styles.saveButton, !canEditSignIn && styles.disabledButton]} disabled={!canEditSignIn} onPress={handleSaveSignIn} accessibilityRole="button" accessibilityState={{disabled: !canEditSignIn}}><Text style={styles.disabledButtonText}>{savingSignIn ? 'Saving...' : 'Save Sign-In'}</Text></TouchableOpacity>
           {!canEditSignIn && !signInLoading && !savingSignIn ? <Text style={styles.helper}>Saving is available for an unsigned, pending sign-in record.</Text> : null}
         </View>
+        <TouchableOpacity style={styles.saveButton} onPress={() => navigation.navigate('TimeOutOt', {otCase})} accessibilityRole="button"><Text style={styles.disabledButtonText}>Next: Time-Out →</Text></TouchableOpacity>
         <Text style={styles.footer}>Stage 1 / 8</Text>
       </ScrollView>
       <SignatureModal visible={showSignatureModal} doctorName={[doctor?.title, doctor?.first_name, doctor?.middle_name, doctor?.last_name].filter(Boolean).join(' ')} onClose={() => setShowSignatureModal(false)} onSave={handleSaveDoctorSignature} />
