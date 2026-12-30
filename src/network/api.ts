@@ -96,6 +96,20 @@ export const getOtTimeOut = async (accessToken: string, entityId: number, uid: s
   return response.data;
 };
 
+export interface OtAnesthesiologist {
+  employee_id: number;
+  primary_entity_id: number;
+  anesthesiologist_name: string;
+}
+
+export const getOtAnesthesiologists = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; data: OtAnesthesiologist[]}>(
+    `${BASE_URL}/api/v1/ot/anesthesiologists`,
+    {params: {page_url: `/master/operation-theatre/ot-case-details/${uid}`, page_name: uid}, headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  return response.data;
+};
+
 export const getOtSignIn = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
   const response = await axios.get<{success: boolean; data: OtSignIn | null}>(
     `${BASE_URL}/api/v1/ipd/ot/sign-in/${encodeURIComponent(uid)}`,
