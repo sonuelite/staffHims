@@ -5,8 +5,8 @@ import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
-import type {OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import {getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TimeOutOt'>;
@@ -19,6 +19,38 @@ const TimeOutOt = ({navigation, route}: Props) => {
   const [allergies, setAllergies] = React.useState<PatientAllergy[]>([]);
   const [loading, setLoading] = React.useState(true);
   const [allergyError, setAllergyError] = React.useState('');
+  const [timeOut, setTimeOut] = React.useState<OtTimeOut | null>(null);
+  const [timeOutLoading, setTimeOutLoading] = React.useState(true);
+  const [timeOutError, setTimeOutError] = React.useState('');
+  const [retryCount, setRetryCount] = React.useState(0);
+
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchTimeOut = async () => {
+      setTimeOut(null);
+      setTimeOutError('');
+      if (!accessToken || !entityId || entityId !== otCase.entity_id || !otCase.uid) {
+        setTimeOutError('Valid session and OT case information are required.');
+        setTimeOutLoading(false);
+        return;
+      }
+      setTimeOutLoading(true);
+      try {
+        const result = await getOtTimeOut(accessToken, entityId, otCase.uid, controller.signal);
+        const data = result.data;
+        if (!result.success || (data && (data.is_deleted || data.entity_id !== entityId || data.uid !== otCase.uid || data.preop_id !== otCase.preop_id || data.patient_id !== otCase.patient_id || data.ipd_admission_id !== otCase.ipd_admission_id || !Array.isArray(data.responses) || data.responses.some(item => item.entity_id !== entityId || item.timeout_id !== data.timeout_id)))) throw new Error('Invalid time-out details');
+        if (!controller.signal.aborted) setTimeOut(data);
+      } catch {
+        if (!controller.signal.aborted) setTimeOutError('Unable to load Time-Out details.');
+      } finally {
+        if (!controller.signal.aborted) setTimeOutLoading(false);
+      }
+    };
+    fetchTimeOut();
+    return () => controller.abort();
+  // Changing retryCount retries the request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.preop_id, otCase.patient_id, otCase.ipd_admission_id, retryCount]));
 
   useFocusEffect(React.useCallback(() => {
     const controller = new AbortController();
@@ -48,6 +80,13 @@ const TimeOutOt = ({navigation, route}: Props) => {
     fetchCaseDetails();
     return () => controller.abort();
   }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.patient_id, otCase.ipd_admission_id, otCase.admission_type]));
+
+  const getResponse = (key: string) => timeOut?.responses.find(item => item.field_key === key)?.field_value;
+  const getCheck = (key: string) => {
+    const value = getResponse(key);
+    return value === 'true' ? '☑' : value === 'false' ? '☐' : 'Unavailable ·';
+  };
+  const getSignatureStatus = (signature: string | null | undefined, signedAt: string | null | undefined) => signedAt ? 'Signed' : signature ? 'Signature present; signed time unavailable' : 'Not signed';
 
   return (
     <View style={styles.container}>
@@ -91,51 +130,52 @@ const TimeOutOt = ({navigation, route}: Props) => {
           <Text style={styles.eyebrow}>STAGE 2 OF 8  ·  OPERATING THEATRE</Text>
           <Text style={styles.heading}>Operating Theatre Time-Out</Text>
           <Text style={styles.helper}>Final team confirmation immediately before incision. Confirm patient identity, procedure, site, equipment and clinical readiness.</Text>
-          <Text style={styles.notice}>Time-Out entry and signatures are unavailable until the Time-Out API is connected.</Text>
+          {timeOutLoading ? <ActivityIndicator color="#104A7D" /> : timeOutError ? <View><Text style={styles.notice}>{timeOutError}</Text><TouchableOpacity onPress={() => setRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.back}>Try Again</Text></TouchableOpacity></View> : !timeOut ? <Text style={styles.notice}>No Time-Out details returned for this case.</Text> : <Text style={styles.notice}>Status: {timeOut.status}</Text>}
+          <Text style={styles.helper}>Time-Out details are read-only.</Text>
         </View>
         {/* Time-Out checklist */}
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Multidisciplinary Confirmation Triad</Text>
-          <Text style={styles.check}>□  1. Team Introductions *</Text><Text style={styles.description}>All team members introduced by name and clinical role.</Text>
-          <Text style={styles.check}>□  2. Identity & Procedure *</Text><Text style={styles.description}>Confirm patient identity and exact planned procedure.</Text>
-          <Text style={styles.check}>□  3. Correct Site & Side *</Text><Text style={styles.description}>Incision landmark and correct side verbally confirmed.</Text>
+          <Text style={styles.check}>{getCheck('teamIntroductions')}  1. Team Introductions *</Text><Text style={styles.description}>All team members introduced by name and clinical role.</Text>
+          <Text style={styles.check}>{getCheck('identityProcedure')}  2. Identity & Procedure *</Text><Text style={styles.description}>Confirm patient identity and exact planned procedure.</Text>
+          <Text style={styles.check}>{getCheck('correctSiteSide')}  3. Correct Site & Side *</Text><Text style={styles.description}>Incision landmark and correct side verbally confirmed.</Text>
         </View>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Surgeon Briefing</Text>
-          <Text style={styles.check}>□  Critical or non-routine steps reviewed</Text>
-          <Text style={styles.label}>Procedure</Text><TextInput style={styles.input} value={otCase.surgery_name || ''} editable={false} placeholder="Not available" />
-          <Text style={styles.label}>Surgery Type</Text><TextInput style={styles.input} editable={false} placeholder="Select Surgery Type" />
-          <Text style={styles.label}>Expected Duration (min)</Text><TextInput style={styles.input} editable={false} />
-          <Text style={styles.label}>Anticipated Blood Loss (mL)</Text><TextInput style={styles.input} editable={false} />
+          <Text style={styles.check}>{getCheck('surgeonBriefing')}  Critical or non-routine steps reviewed</Text>
+          <Text style={styles.label}>Procedure</Text><TextInput style={styles.input} value={getResponse('procedureName') || ''} editable={false} placeholder="Not available" />
+          <Text style={styles.label}>Surgery Type</Text><TextInput style={styles.input} value={timeOut?.surgery_type_id != null ? `ID: ${timeOut.surgery_type_id}` : ''} editable={false} placeholder="Not recorded" />
+          <Text style={styles.label}>Expected Duration (min)</Text><TextInput style={styles.input} value={getResponse('expectedDuration') || ''} editable={false} placeholder="Not recorded" />
+          <Text style={styles.label}>Anticipated Blood Loss (mL)</Text><TextInput style={styles.input} value={getResponse('anticipatedBloodLoss') || ''} editable={false} placeholder="Not recorded" />
         </View>
         <View style={styles.card}>
           <Text style={[styles.sectionTitle, styles.orange]}>Anesthesia Team Briefing</Text>
-          <Text style={styles.check}>□  Airway and hemodynamic stability reviewed</Text>
-          <Text style={styles.label}>Anesthesiologist</Text><TextInput style={styles.input} editable={false} placeholder="Select Anesthesiologist" />
-          <Text style={styles.label}>Anesthesia Technique</Text><TextInput style={styles.input} editable={false} placeholder="Select Anesthesia Technique" />
-          <Text style={styles.label}>Vascular Access</Text><TextInput style={styles.input} editable={false} placeholder="Enter vascular access details" />
+          <Text style={styles.check}>{getCheck('anesthesiaBriefing')}  Airway and hemodynamic stability reviewed</Text>
+          <Text style={styles.label}>Anesthesiologist</Text><TextInput style={styles.input} value={timeOut?.anesthesiologist_name || getResponse('anesthesiologistName') || (timeOut?.anesthesiologist_id != null ? `ID: ${timeOut.anesthesiologist_id}` : '')} editable={false} placeholder="Not recorded" />
+          <Text style={styles.label}>Anesthesia Technique</Text><TextInput style={styles.input} value={timeOut?.anesthesia_technique || getResponse('anesthesiaTechnique') || (timeOut?.anesthesia_technique_id != null ? `ID: ${timeOut.anesthesia_technique_id}` : '')} editable={false} placeholder="Not recorded" />
+          <Text style={styles.label}>Vascular Access</Text><TextInput style={styles.input} value={getResponse('vascularAccess') || ''} editable={false} placeholder="Not recorded" />
         </View>
         <View style={styles.card}>
           <Text style={[styles.sectionTitle, styles.green]}>Nursing Team Sterility Check</Text>
-          <Text style={styles.check}>□  Autoclave sterility indicators confirmed</Text>
-          <Text style={styles.check}>□  Implants, sutures and specialized trays verified</Text>
+          <Text style={styles.check}>{getCheck('nursingSterility')}  Autoclave sterility indicators confirmed</Text>
+          <Text style={styles.check}>{getCheck('implantsVerified')}  Implants, sutures and specialized trays verified</Text>
         </View>
         <View style={styles.card}>
-          <Text style={styles.value}>□  Antibiotic Prophylaxis Administered within 60 min?</Text>
+          <Text style={styles.value}>{getCheck('antibioticProphylaxis')}  Antibiotic Prophylaxis Administered within 60 min?</Text>
           <Text style={styles.helper}>Verify prescribed antibiotic, administration time and clinical record.</Text>
-          <Text style={styles.label}>Antibiotic Details</Text><TextInput style={styles.input} editable={false} placeholder="Medicine, dose and administration time" />
+          <Text style={styles.label}>Antibiotic Details</Text><TextInput style={styles.input} value={getResponse('antibioticDetails') || ''} editable={false} placeholder="Not recorded" />
         </View>
         <View style={styles.card}>
-          <Text style={styles.value}>□  Essential Diagnostic Imaging Displayed?</Text>
+          <Text style={styles.value}>{getCheck('diagnosticImaging')}  Essential Diagnostic Imaging Displayed?</Text>
           <Text style={styles.helper}>Verify required imaging is available and displayed for the procedure.</Text>
-          <Text style={styles.label}>Imaging Details</Text><TextInput style={styles.input} editable={false} placeholder="Enter imaging details" />
+          <Text style={styles.label}>Imaging Details</Text><TextInput style={styles.input} value={getResponse('imagingDetails') || ''} editable={false} placeholder="Not recorded" />
         </View>
-        <View style={styles.card}><Text style={styles.sectionTitle}>OT Nurse Assignment</Text><Text style={styles.label}>Select Current Shift OT Nurse</Text><TextInput style={styles.input} editable={false} placeholder="Nurse assignment unavailable" /></View>
-        <View style={styles.card}><Text style={styles.sectionTitle}>Final Time-Out Confirmation</Text><Text style={styles.check}>□  Responsible clinical team confirms all Time-Out checks. *</Text></View>
+        <View style={styles.card}><Text style={styles.sectionTitle}>OT Nurse Assignment</Text><Text style={styles.label}>Select Current Shift OT Nurse</Text><TextInput style={styles.input} value={getResponse('circulatingNurse') || (timeOut?.nurse_id != null ? `ID: ${timeOut.nurse_id}` : '')} editable={false} placeholder="Not recorded" /></View>
+        <View style={styles.card}><Text style={styles.sectionTitle}>Final Time-Out Confirmation</Text><Text style={styles.check}>{getCheck('timeoutConfirmed')}  Responsible clinical team confirms all Time-Out checks. *</Text></View>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Clinical Team E-Signatures</Text>
           <View style={styles.signatureRow}><Text style={styles.signature}>E-sign A</Text><Text style={styles.signature}>E-sign D</Text><Text style={styles.signature}>E-sign N</Text></View>
-          <Text style={styles.helper}>Signature status unavailable</Text>
+          <Text style={styles.helper}>Anesthetist: {timeOut ? getSignatureStatus(timeOut.anesthetist_signature, timeOut.anesthetist_signed_at) : 'Unavailable'}</Text><Text style={styles.helper}>Surgeon: {timeOut ? getSignatureStatus(timeOut.surgeon_signature, timeOut.surgeon_signed_at) : 'Unavailable'}</Text><Text style={styles.helper}>Nurse: {timeOut ? getSignatureStatus(timeOut.nurse_signature, timeOut.nurse_signed_at) : 'Unavailable'}</Text>
         </View>
         <View style={styles.disabledButton}><Text style={styles.buttonText}>Save Time-Out</Text></View>
         <View style={styles.footer}><TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button"><Text style={styles.back}>← Previous</Text></TouchableOpacity><Text style={styles.helper}>Stage 2 / 8</Text></View>

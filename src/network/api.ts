@@ -63,6 +63,39 @@ export interface OtSignIn {
   responses: {entity_id: number; sign_in_id: number; field_key: string; field_value: string | null}[];
 }
 
+export interface OtTimeOut {
+  timeout_id: number;
+  entity_id: number;
+  uid: string;
+  preop_id: number;
+  patient_id: number;
+  ipd_admission_id: number | null;
+  icu_admission_id: number | null;
+  nurse_id: number | null;
+  anesthesiologist_name: string | null;
+  anesthesia_technique: string | null;
+  surgery_type_id: number | null;
+  anesthesia_technique_id: number | null;
+  anesthesiologist_id: number | null;
+  status: string;
+  is_deleted: boolean;
+  surgeon_signature: string | null;
+  surgeon_signed_at: string | null;
+  anesthetist_signature: string | null;
+  anesthetist_signed_at: string | null;
+  nurse_signature: string | null;
+  nurse_signed_at: string | null;
+  responses: {timeout_id: number; entity_id: number; field_key: string; field_value: string | null}[];
+}
+
+export const getOtTimeOut = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
+  const response = await axios.get<{success: boolean; data: OtTimeOut | null}>(
+    `${BASE_URL}/api/v1/ot/time-out/${encodeURIComponent(uid)}`,
+    {headers: {Authorization: `Bearer ${accessToken}`, 'x-entity-id': String(entityId), Accept: 'application/json'}, signal},
+  );
+  return response.data;
+};
+
 export const getOtSignIn = async (accessToken: string, entityId: number, uid: string, signal?: AbortSignal) => {
   const response = await axios.get<{success: boolean; data: OtSignIn | null}>(
     `${BASE_URL}/api/v1/ipd/ot/sign-in/${encodeURIComponent(uid)}`,
