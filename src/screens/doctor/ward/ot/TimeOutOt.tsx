@@ -1,13 +1,13 @@
 ﻿import React from 'react';
-import {ActivityIndicator, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
+import {ActivityIndicator, Image, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View} from 'react-native';
 import {useFocusEffect} from '@react-navigation/native';
 import type {NativeStackScreenProps} from '@react-navigation/native-stack';
 import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
 import CpoeDropdown from '../../../../components/cpoeDropdown/CpoeDropdown';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtAnesthesiaTechniques, getOtAnesthesiologists, getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
-import type {OtAnesthesiaTechnique, OtAnesthesiologist, OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import {getOtAnesthesiaTechniques, getOtAnesthesiologists, getOtSurgeryTypes, getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtAnesthesiaTechnique, OtAnesthesiologist, OtSurgeryType, OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TimeOutOt'>;
@@ -36,6 +36,41 @@ const TimeOutOt = ({navigation, route}: Props) => {
   const [techniquesRetryCount, setTechniquesRetryCount] = React.useState(0);
   const [selectedTechniqueId, setSelectedTechniqueId] = React.useState<string | null>(null);
   const [techniqueOpen, setTechniqueOpen] = React.useState(false);
+  const [surgeryTypes, setSurgeryTypes] = React.useState<OtSurgeryType[]>([]);
+  const [surgeryTypesLoading, setSurgeryTypesLoading] = React.useState(true);
+  const [surgeryTypesError, setSurgeryTypesError] = React.useState('');
+  const [surgeryTypesRetryCount, setSurgeryTypesRetryCount] = React.useState(0);
+  const [selectedSurgeryTypeId, setSelectedSurgeryTypeId] = React.useState<string | null>(null);
+  const [surgeryTypeOpen, setSurgeryTypeOpen] = React.useState(false);
+
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchSurgeryTypes = async () => {
+      setSurgeryTypes([]);
+      setSurgeryTypesError('');
+      setSelectedSurgeryTypeId(null);
+      setSurgeryTypeOpen(false);
+      if (!accessToken || !entityId || entityId !== otCase.entity_id || !otCase.uid) {
+        setSurgeryTypesError('Valid session and OT case information are required.');
+        setSurgeryTypesLoading(false);
+        return;
+      }
+      setSurgeryTypesLoading(true);
+      try {
+        const result = await getOtSurgeryTypes(accessToken, entityId, otCase.uid, controller.signal);
+        if (!result.success || !Array.isArray(result.data)) throw new Error('Invalid surgery types');
+        if (!controller.signal.aborted) setSurgeryTypes(result.data);
+      } catch {
+        if (!controller.signal.aborted) setSurgeryTypesError('Unable to load surgery types.');
+      } finally {
+        if (!controller.signal.aborted) setSurgeryTypesLoading(false);
+      }
+    };
+    fetchSurgeryTypes();
+    return () => controller.abort();
+  // Changing surgeryTypesRetryCount retries the request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, surgeryTypesRetryCount]));
 
   useFocusEffect(React.useCallback(() => {
     const controller = new AbortController();
@@ -103,6 +138,8 @@ const TimeOutOt = ({navigation, route}: Props) => {
       setAnesthesiologistOpen(false);
       setSelectedTechniqueId(null);
       setTechniqueOpen(false);
+      setSelectedSurgeryTypeId(null);
+      setSurgeryTypeOpen(false);
       setTimeOutError('');
       if (!accessToken || !entityId || entityId !== otCase.entity_id || !otCase.uid) {
         setTimeOutError('Valid session and OT case information are required.');
@@ -170,6 +207,7 @@ const TimeOutOt = ({navigation, route}: Props) => {
     anesthesiologistOptions.push({id: savedAnesthesiologistId, label: savedAnesthesiologistName});
   }
   const savedTechniqueId = timeOut?.anesthesia_technique_id != null ? String(timeOut.anesthesia_technique_id) : '';
+  const savedSurgeryTypeId = timeOut?.surgery_type_id != null ? String(timeOut.surgery_type_id) : '';
   const savedTechniqueName = timeOut?.anesthesia_technique || getResponse('anesthesiaTechnique');
   const techniqueOptions = anesthesiaTechniques.map(item => ({id: String(item.id), label: item.anaesthetist_type_name.trim(), disabled: item.status !== 1}));
   if (savedTechniqueId && savedTechniqueName && !techniqueOptions.some(item => item.id === savedTechniqueId)) {
@@ -232,7 +270,19 @@ const TimeOutOt = ({navigation, route}: Props) => {
           <Text style={styles.sectionTitle}>Surgeon Briefing</Text>
           <Text style={styles.check}>{getCheck('surgeonBriefing')}  Critical or non-routine steps reviewed</Text>
           <Text style={styles.label}>Procedure</Text><TextInput style={styles.input} value={getResponse('procedureName') || ''} editable={false} placeholder="Not available" />
-          <Text style={styles.label}>Surgery Type</Text><TextInput style={styles.input} value={timeOut?.surgery_type_id != null ? `ID: ${timeOut.surgery_type_id}` : ''} editable={false} placeholder="Not recorded" />
+          <CpoeDropdown
+            label="Surgery Type"
+            placeholder={surgeryTypesLoading ? 'Loading surgery types...' : savedSurgeryTypeId ? 'Saved surgery type unavailable' : 'Select Surgery Type'}
+            options={surgeryTypes.map(item => ({id: String(item.id), label: item.surgery_name.trim()}))}
+            value={selectedSurgeryTypeId ?? savedSurgeryTypeId}
+            onSelect={id => { setSelectedSurgeryTypeId(id); setSurgeryTypeOpen(false); }}
+            open={surgeryTypeOpen}
+            onToggle={() => setSurgeryTypeOpen(open => !open)}
+            disabled={!canEditTimeOut || surgeryTypesLoading || !!surgeryTypesError}
+            emptyText="No surgery types available."
+          />
+          {surgeryTypesError ? <View><Text style={styles.notice}>{surgeryTypesError}</Text><TouchableOpacity onPress={() => setSurgeryTypesRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.back}>Try Again</Text></TouchableOpacity></View> : null}
+          {selectedSurgeryTypeId !== null && selectedSurgeryTypeId !== savedSurgeryTypeId ? <Text style={styles.notice}>Selection is not saved and will be lost when leaving this screen.</Text> : null}
           <Text style={styles.label}>Expected Duration (min)</Text><TextInput style={styles.input} value={getResponse('expectedDuration') || ''} editable={false} placeholder="Not recorded" />
           <Text style={styles.label}>Anticipated Blood Loss (mL)</Text><TextInput style={styles.input} value={getResponse('anticipatedBloodLoss') || ''} editable={false} placeholder="Not recorded" />
         </View>
@@ -286,8 +336,21 @@ const TimeOutOt = ({navigation, route}: Props) => {
         <View style={styles.card}><Text style={styles.sectionTitle}>Final Time-Out Confirmation</Text><Text style={styles.check}>{getCheck('timeoutConfirmed')}  Responsible clinical team confirms all Time-Out checks. *</Text></View>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Clinical Team E-Signatures</Text>
-          <View style={styles.signatureRow}><Text style={styles.signature}>E-sign A</Text><Text style={styles.signature}>E-sign D</Text><Text style={styles.signature}>E-sign N</Text></View>
-          <Text style={styles.helper}>Anesthetist: {timeOut ? getSignatureStatus(timeOut.anesthetist_signature, timeOut.anesthetist_signed_at) : 'Unavailable'}</Text><Text style={styles.helper}>Surgeon: {timeOut ? getSignatureStatus(timeOut.surgeon_signature, timeOut.surgeon_signed_at) : 'Unavailable'}</Text><Text style={styles.helper}>Nurse: {timeOut ? getSignatureStatus(timeOut.nurse_signature, timeOut.nurse_signed_at) : 'Unavailable'}</Text>
+          <View style={styles.signatureBox}>
+            <Text style={styles.value}>Anesthetist</Text>
+            <Text style={styles.helper}>{timeOut ? getSignatureStatus(timeOut.anesthetist_signature, timeOut.anesthetist_signed_at) : 'Unavailable'}</Text>
+            {timeOut?.anesthetist_signature?.startsWith('data:image/') ? <Image source={{uri: timeOut.anesthetist_signature}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Anesthetist saved signature" /> : timeOut?.anesthetist_signed_at ? <Text style={styles.helper}>Signature image unavailable.</Text> : null}
+          </View>
+          <View style={styles.signatureBox}>
+            <Text style={styles.value}>Surgeon</Text>
+            <Text style={styles.helper}>{timeOut ? getSignatureStatus(timeOut.surgeon_signature, timeOut.surgeon_signed_at) : 'Unavailable'}</Text>
+            {timeOut?.surgeon_signature?.startsWith('data:image/') ? <Image source={{uri: timeOut.surgeon_signature}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Surgeon saved signature" /> : timeOut?.surgeon_signed_at ? <Text style={styles.helper}>Signature image unavailable.</Text> : null}
+          </View>
+          <View style={styles.signatureBox}>
+            <Text style={styles.value}>Nurse</Text>
+            <Text style={styles.helper}>{timeOut ? getSignatureStatus(timeOut.nurse_signature, timeOut.nurse_signed_at) : 'Unavailable'}</Text>
+            {timeOut?.nurse_signature?.startsWith('data:image/') ? <Image source={{uri: timeOut.nurse_signature}} style={styles.signatureImage} resizeMode="contain" accessibilityLabel="Nurse saved signature" /> : timeOut?.nurse_signed_at ? <Text style={styles.helper}>Signature image unavailable.</Text> : null}
+          </View>
         </View>
         <View style={styles.disabledButton}><Text style={styles.buttonText}>Save Time-Out</Text></View>
         <View style={styles.footer}><TouchableOpacity onPress={() => navigation.goBack()} accessibilityRole="button"><Text style={styles.back}>← Previous</Text></TouchableOpacity><Text style={styles.helper}>Stage 2 / 8</Text></View>
@@ -310,6 +373,6 @@ const styles = StyleSheet.create({
   allergyCard: {borderColor: '#F6CBCD', backgroundColor: '#FFFAFA'}, allergyTitle: {color: '#C53030', fontSize: 13, fontWeight: '700'}, allergyRow: {borderWidth: 1, borderColor: '#F6CBCD', borderRadius: 8, padding: 10, marginTop: 10},
   intro: {paddingVertical: 16}, notice: {color: '#8A5A00', fontSize: 12, marginTop: 12}, sectionTitle: {color: '#0785AF', fontSize: 13, fontWeight: '700', marginBottom: 6}, orange: {color: '#D97706'}, green: {color: '#059669'},
   check: {color: '#173B60', fontSize: 13, marginTop: 12}, description: {color: '#71849A', fontSize: 11, marginTop: 3, marginLeft: 20}, input: {borderWidth: 1, borderColor: '#D5E1ED', borderRadius: 6, paddingHorizontal: 10, paddingVertical: 8, marginTop: 6, color: '#173B60', fontSize: 13},
-  signatureRow: {flexDirection: 'row', gap: 8, marginVertical: 10}, signature: {backgroundColor: '#E5E7EB', color: '#71849A', padding: 10, borderRadius: 5, fontWeight: '700', fontSize: 12},
+  signatureBox: {borderWidth: 1, borderColor: '#DEE8F2', borderRadius: 8, padding: 12, marginTop: 8}, signatureImage: {width: '100%', height: 100, marginTop: 8, backgroundColor: '#FFFFFF'},
   disabledButton: {alignSelf: 'flex-end', backgroundColor: '#B7C8D4', borderRadius: 7, padding: 12}, buttonText: {color: '#FFF', fontWeight: '700'}, footer: {flexDirection: 'row', justifyContent: 'space-between', marginTop: 20},
 });
