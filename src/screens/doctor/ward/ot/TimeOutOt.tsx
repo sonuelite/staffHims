@@ -6,8 +6,8 @@ import {useSelector} from 'react-redux';
 import DoctorHeader from '../../../../components/doctorHeader/DoctorHeader';
 import CpoeDropdown from '../../../../components/cpoeDropdown/CpoeDropdown';
 import type {RootStackParamList} from '../../../../navigator/StackNavigator';
-import {getOtAnesthesiaTechniques, getOtAnesthesiologists, getOtSurgeryTypes, getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
-import type {OtAnesthesiaTechnique, OtAnesthesiologist, OtSurgeryType, OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
+import {getOtAnesthesiaTechniques, getOtAnesthesiologists, getOtPreOpAssessment, getOtSurgeryTypes, getOtTimeOut, getOtWorkflowStatus, getPatientAllergies} from '../../../../network/api';
+import type {OtAnesthesiaTechnique, OtAnesthesiologist, OtPreOpAssessment, OtSurgeryType, OtTimeOut, OtWorkflowStatus, PatientAllergy} from '../../../../network/api';
 import type {RootState} from '../../../../store/store';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'TimeOutOt'>;
@@ -42,6 +42,38 @@ const TimeOutOt = ({navigation, route}: Props) => {
   const [surgeryTypesRetryCount, setSurgeryTypesRetryCount] = React.useState(0);
   const [selectedSurgeryTypeId, setSelectedSurgeryTypeId] = React.useState<string | null>(null);
   const [surgeryTypeOpen, setSurgeryTypeOpen] = React.useState(false);
+  const [preOpAssessment, setPreOpAssessment] = React.useState<OtPreOpAssessment | null>(null);
+  const [preOpLoading, setPreOpLoading] = React.useState(true);
+  const [preOpError, setPreOpError] = React.useState('');
+  const [preOpRetryCount, setPreOpRetryCount] = React.useState(0);
+
+  useFocusEffect(React.useCallback(() => {
+    const controller = new AbortController();
+    const fetchPreOpAssessment = async () => {
+      setPreOpAssessment(null);
+      setPreOpError('');
+      if (!accessToken || !entityId || !otCase.uid || otCase.entity_id !== entityId || !otCase.patient_id || !otCase.preop_id || !otCase.ipd_admission_id || otCase.admission_type !== 'IPD') {
+        setPreOpError('Pre-op assessment is unavailable for this admission.');
+        setPreOpLoading(false);
+        return;
+      }
+      setPreOpLoading(true);
+      try {
+        const response = await getOtPreOpAssessment(accessToken, entityId, otCase.uid, controller.signal);
+        const data = response.data;
+        if (!response.success || !data || data.is_deleted || data.entity_id !== entityId || data.uid !== otCase.uid || data.preop_id !== otCase.preop_id || data.patient_id !== otCase.patient_id || data.ipd_admission_id !== otCase.ipd_admission_id) throw new Error('Invalid pre-op assessment');
+        if (!controller.signal.aborted) setPreOpAssessment(data);
+      } catch {
+        if (!controller.signal.aborted) setPreOpError('Unable to load the pre-op nurse.');
+      } finally {
+        if (!controller.signal.aborted) setPreOpLoading(false);
+      }
+    };
+    fetchPreOpAssessment();
+    return () => controller.abort();
+  // Changing preOpRetryCount retries the request.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accessToken, entityId, otCase.entity_id, otCase.uid, otCase.preop_id, otCase.patient_id, otCase.ipd_admission_id, otCase.admission_type, preOpRetryCount]));
 
   useFocusEffect(React.useCallback(() => {
     const controller = new AbortController();
@@ -332,7 +364,16 @@ const TimeOutOt = ({navigation, route}: Props) => {
           <Text style={styles.helper}>Verify required imaging is available and displayed for the procedure.</Text>
           <Text style={styles.label}>Imaging Details</Text><TextInput style={styles.input} value={getResponse('imagingDetails') || ''} editable={false} placeholder="Not recorded" />
         </View>
-        <View style={styles.card}><Text style={styles.sectionTitle}>OT Nurse Assignment</Text><Text style={styles.label}>Select Current Shift OT Nurse</Text><TextInput style={styles.input} value={getResponse('circulatingNurse') || (timeOut?.nurse_id != null ? `ID: ${timeOut.nurse_id}` : '')} editable={false} placeholder="Not recorded" /></View>
+        <View style={styles.card}>
+          <Text style={styles.sectionTitle}>OT Nurse Assignment</Text>
+          <Text style={styles.label}>Pre-op Assessment Nurse</Text>
+          {preOpLoading ? <ActivityIndicator color="#104A7D" /> : preOpError ? (
+            <View><Text style={styles.helper}>{preOpError}</Text><TouchableOpacity onPress={() => setPreOpRetryCount(count => count + 1)} accessibilityRole="button"><Text style={styles.back}>Try Again</Text></TouchableOpacity></View>
+          ) : (
+            <View><Text style={styles.value}>{preOpAssessment?.nurse_name || 'Nurse unavailable'}</Text>{preOpAssessment?.nurse_id != null ? <Text style={styles.helper}>Nurse ID: {preOpAssessment.nurse_id}</Text> : null}</View>
+          )}
+          {timeOut && (getResponse('circulatingNurse') || timeOut.nurse_id != null) ? <View><Text style={styles.label}>Time-Out Nurse</Text><Text style={styles.value}>{getResponse('circulatingNurse') || `ID: ${timeOut.nurse_id}`}</Text></View> : null}
+        </View>
         <View style={styles.card}><Text style={styles.sectionTitle}>Final Time-Out Confirmation</Text><Text style={styles.check}>{getCheck('timeoutConfirmed')}  Responsible clinical team confirms all Time-Out checks. *</Text></View>
         <View style={styles.card}>
           <Text style={styles.sectionTitle}>Clinical Team E-Signatures</Text>
